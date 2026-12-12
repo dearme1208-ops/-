@@ -6,17 +6,55 @@ import { openHistory } from "@/lib/globalPanels";
 import CompletionPopupHost from "./CompletionPopupHost";
 import Icon from "./Icon";
 
+// 画面下に貼りついているタブ列(本日の作業の「実行中/予定/完了/ボード」と計測中の帯 = .bottom-dock)が
+// 画面のどれだけを占めているかを測り、お知らせをその上に出す。計測中の帯が出ると高さが変わるので、
+// 固定の高さ(以前は5.5rem)では帯やタブにかぶっていた
+function useDockOffset(): number {
+  const [offset, setOffset] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      let covered = 0;
+      document.querySelectorAll<HTMLElement>(".bottom-dock").forEach((el) => {
+        if (el.offsetParent === null) return; // 裏に隠れているタブの帯は数えない
+        const r = el.getBoundingClientRect();
+        if (r.height === 0 || r.top >= window.innerHeight) return;
+        covered = Math.max(covered, window.innerHeight - r.top);
+      });
+      setOffset((prev) => (Math.abs(prev - covered) < 1 ? prev : covered));
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, { passive: true, capture: true });
+    // タブの切り替えや計測中の帯の出入りでも高さが変わるので、軽く見直し続ける
+    const timer = window.setInterval(schedule, 700);
+    return () => {
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule, { capture: true });
+      window.clearInterval(timer);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+  return offset;
+}
+
 export default function ToastHost() {
   const [items, setItems] = useState<ToastItem[]>([]);
+  const dockOffset = useDockOffset();
 
   useEffect(() => subscribeToasts(setItems), []);
 
   return (
-    // 広い画面(sm以上)は画面の上に出す。スマホでは上に出すと見出しを覆ってしまうので、
-    // 下のタブ列のすぐ上(bottom-[5.5rem])に積む。
+    // タブを覆わない所に出す: スマホは画面下のタブ列・計測中の帯のすぐ上(高さは測って合わせる)、
+    // 広い画面は右下の隅(上の段のタブも下のタブ列も覆わない)。
     // ダイアログ(z-50)を開いたまま出た知らせの「元に戻す」も押せるよう、ダイアログより手前に置く
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-[60] flex flex-col items-center gap-2 px-4 sm:bottom-auto sm:top-[calc(env(safe-area-inset-top)+0.75rem)]"
+      className="pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2 px-4 sm:left-auto sm:right-4 sm:items-end sm:px-0"
+      style={{ bottom: `calc(env(safe-area-inset-bottom) + ${Math.round(dockOffset) + 8}px)` }}
       role="status"
       aria-live="polite"
     >

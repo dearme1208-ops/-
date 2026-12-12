@@ -5912,6 +5912,12 @@ html[data-visual-mode="home"] .completion-popup-card.cp-has-diorama {
   --cp-dio-h: 100px;
   padding-top: calc(var(--cp-dio-h) + 0.625rem);
 }
+/* スマホでは画面の下寄りに出て本文を覆うので、景色は低めにしてカードを小さく保つ */
+@media (max-width: 639.98px) {
+  html[data-visual-mode="home"] .completion-popup-card.cp-has-diorama {
+    --cp-dio-h: 60px;
+  }
+}
 html[data-visual-mode="home"] .cp-has-diorama > .cp-diorama {
   display: block;
   position: absolute;
