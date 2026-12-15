@@ -148,6 +148,8 @@ import {
   TemplateConfirmDialog,
 } from "@/components/sections/today/ChoiceDialogs";
 import DueDetailDialog from "@/components/sections/today/DueDetailDialog";
+import BulkAddToTodayDialog, { type BulkAddItem } from "@/components/sections/todo/BulkAddToTodayDialog";
+import { addTodosToToday, undoAddTodosToToday } from "@/lib/todoToday";
 import LinkedCompletionDialog, {
   ProjectCascadeDialog,
   type LinkedCompletionConfirm,
@@ -174,7 +176,7 @@ import { QuickStampButton, QuickStampPanel, QuickStampSheet } from "@/components
 import { CallingCardPanel, PersonaStatsPanel } from "@/components/sections/today/PersonaPanels";
 import { addQuickStamp } from "@/lib/quickStamp";
 import { TODAY_ACTION_EVENT } from "@/lib/todayActions";
-import type { QuickStamp } from "@/lib/types";
+import type { QuickStamp, TodoTask } from "@/lib/types";
 
 const OVERRUN_REPROMPT_MS = 20 * 60 * 1000;
 // 過去の日のカードに渡す、空の計測状態(毎回作り直すと完了カードの描き直しを省けないので固定する)
@@ -913,6 +915,37 @@ export default function TodaySection({
     [projects, date]
   );
   const [dueDetailKind, setDueDetailKind] = useState<"todo" | "project" | null>(null);
+
+  // 予定タブの「期限切れのToDoを予定に入れる」: 期限切れのToDoをチェックで選び、まとめて今日の予定に入れる
+  const [showOverdueTodoPicker, setShowOverdueTodoPicker] = useState(false);
+  const overdueTodoItems = useMemo(() => pendingDueTodoItems.filter((t) => t.dueDate! < date), [pendingDueTodoItems, date]);
+  const todoIdsInToday = useMemo(
+    () => new Set((tasks ?? []).filter((t) => t.todoTaskId).map((t) => t.todoTaskId!)),
+    [tasks]
+  );
+  function overdueTodoCategory(t: TodoTask): string {
+    const parent = t.parentTaskId ? todoTaskMap.get(t.parentTaskId) : undefined;
+    const projectId = t.projectId ?? parent?.projectId;
+    return (projectId && projectMap.get(projectId)?.title) || t.category || parent?.category || "ToDo";
+  }
+  function overdueTodoSubtitle(t: TodoTask): string {
+    const days = Math.round((new Date(`${date}T00:00:00`).getTime() - new Date(`${t.dueDate}T00:00:00`).getTime()) / 86400000);
+    const parent = t.parentTaskId ? todoTaskMap.get(t.parentTaskId) : undefined;
+    return `${days}日超過${parent ? `・「${parent.title}」のサブタスク` : ""}`;
+  }
+  async function addOverdueTodosToToday(items: BulkAddItem[]) {
+    setShowOverdueTodoPicker(false);
+    const { added, skipped } = await addTodosToToday(items, date);
+    if (added.length === 0) {
+      showUndoToast("選んだToDoは、どれも今日すでに予定に入っています");
+      return;
+    }
+    const note = skipped > 0 ? `（すでに入っていた${skipped}件は除きました）` : "";
+    showUndoToast(`${added.length}件を予定に入れました${note}`, async () => {
+      const removed = await undoAddTodosToToday(added.map((t) => t.id));
+      if (removed < added.length) showUndoToast(`もう始めていた${added.length - removed}件は予定に残しました`);
+    });
+  }
 
   // 声かけ・週の定時以降・1日の終わり・月初・朝の通知
   useTodayNotifications({
@@ -3512,7 +3545,27 @@ export default function TodaySection({
               </Wrapper>
             );
           })()}
+          {pendingDueSummary.todoOverdue > 0 && (
+            <button
+              className="btn-pill w-full text-xs sm:ml-auto sm:w-auto"
+              onClick={() => setShowOverdueTodoPicker(true)}
+              data-testid="add-overdue-todos"
+            >
+              <IconLabel text="📌 期限切れのToDoを予定に入れる" />
+            </button>
+          )}
         </div>
+      )}
+
+      {showOverdueTodoPicker && (
+        <BulkAddToTodayDialog
+          tasks={overdueTodoItems}
+          defaultCategoryOf={overdueTodoCategory}
+          alreadyAddedIds={todoIdsInToday}
+          subtitleOf={overdueTodoSubtitle}
+          onConfirm={(items) => void addOverdueTodosToToday(items)}
+          onClose={() => setShowOverdueTodoPicker(false)}
+        />
       )}
 
       {dueDetailKind && (

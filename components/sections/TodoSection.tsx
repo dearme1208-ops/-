@@ -56,8 +56,7 @@ import {
   toDatetimeLocalValue,
   shiftDateStr,
 } from "@/lib/time";
-import { findOrCreateMasterTask } from "@/lib/master";
-import { computeRemainingEstimatedSeconds } from "@/lib/tasks";
+import { addTodosToToday, undoAddTodosToToday } from "@/lib/todoToday";
 import { foafNumberOf } from "@/lib/hayarigami";
 import { wordsFor as hayarigamiWordsFor } from "@/lib/hayarigamiWords";
 import SceneCanvas from "@/components/hayarigami/SceneCanvas";
@@ -1563,31 +1562,14 @@ export default function TodoSection({
   // Todoタスクを本日の作業に追加する。同じタスクを紐付けたDailyTask(todoTaskId)を作り、
   // 作業側から元のTodoを表示・完了・編集できるようにする
   async function addTaskToToday(task: TodoTask, category: string, workName: string) {
-    const master = await findOrCreateMasterTask(category, workName, 0);
-    const estimatedSeconds = await computeRemainingEstimatedSeconds(today, category, workName, master.estimatedSeconds);
-    const count = (await db.dailyTasks.where("date").equals(today).toArray()).length;
-    const dailyTask: DailyTask = {
-      id: uid(),
-      date: today,
-      order: count,
-      masterTaskId: master.id,
-      category,
-      name: workName,
-      estimatedSeconds,
-      status: "pending",
-      segments: [],
-      accumulatedMs: 0,
-      isSpontaneous: true,
-      todoTaskId: task.id,
-    };
-    // ToDo(サブタスクなら親)が案件に紐づいていれば、作業時間がその案件に数えられるよう案件も付ける
-    const parent = task.parentTaskId ? await db.todoTasks.get(task.parentTaskId) : undefined;
-    const projectId = task.projectId ?? parent?.projectId;
-    if (projectId) dailyTask.projectId = projectId;
-    await db.dailyTasks.add(dailyTask);
+    const { added } = await addTodosToToday([{ task, category, workName }], today);
+    if (added.length === 0) {
+      showUndoToast(`「${task.title}」は今日すでに予定に入っています`);
+      return;
+    }
     // 押しても画面が変わらず、入ったのか分からなかった
     showUndoToast(`「${workName}」を本日の作業（予定）に追加しました`, async () => {
-      await db.dailyTasks.delete(dailyTask.id);
+      await undoAddTodosToToday(added.map((t) => t.id));
     });
   }
 
