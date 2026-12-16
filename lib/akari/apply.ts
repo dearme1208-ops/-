@@ -1,6 +1,8 @@
 import { db } from "../db";
 import { deleteMasterIfUnused, recomputeEstimateFromRecords } from "../master";
-import { recordProvisionalUpTo } from "../provisionalSplit";
+import { closeSegmentsAt, recordProvisionalUpTo } from "../provisionalSplit";
+import { recordSpans } from "./drafts";
+import { withQuietCompletion } from "./quiet";
 import { recordSpanAsTask } from "../quickStamp";
 import { finishDailyTask } from "../tasks";
 import { todayStr } from "../time";
@@ -37,6 +39,8 @@ function okResult(undoInfo: AkariUndo): AkariApplyResult {
 }
 
 export const AKARI_CHANGED_MESSAGE = "その間に作業が変わりました。もう一度お確かめください";
+/** 元に戻そうとした時、確定の後に作業が変わっていて戻さなかった時の知らせ */
+export const AKARI_UNDO_REFUSED_MESSAGE = "その後に作業が変わったため、元に戻しませんでした";
 
 type Snap = { tasks: Map<string, DailyTask>; records: Map<string, WorkRecord>; masterIds: Set<string> };
 
@@ -75,7 +79,8 @@ function diff(date: string, before: Snap, after: Snap): AkariUndo {
 
 async function withSnapshot(date: string, fn: () => Promise<string | null>): Promise<AkariApplyResult> {
   const before = await snapshot(date);
-  const rejected = await fn();
+  // 確定の中で通る finishDailyTask の完了の知らせ(判子)は出さない。灯りの「元に戻す」付きの知らせだけにする
+  const rejected = await withQuietCompletion(fn);
   if (rejected) return { ok: false, message: rejected };
   return okResult(diff(date, before, await snapshot(date)));
 }
@@ -93,6 +98,8 @@ export async function acceptGap(draft: GapDraft, choice: { category: string; nam
   if (draft.provisionalTaskId) {
     const p = await db.dailyTasks.get(draft.provisionalTaskId);
     if (!p || !p.isProvisional || p.status === "done") return { ok: false, message: AKARI_CHANGED_MESSAGE };
+    // 案を作った後に仮計測の前の方を別の操作で割り当てていたら、見せた時間と違う分を記録しないよう断る
+    if (closeSegmentsAt(p.segments, Date.now())[0]?.start !== draft.start) return { ok: false, message: AKARI_CHANGED_MESSAGE };
     return withSnapshot(p.date, async () => {
       const done = await recordProvisionalUpTo(p.id, draft.end, {
         kind: "new",
@@ -108,9 +115,14 @@ export async function acceptGap(draft: GapDraft, choice: { category: string; nam
   if (!(draft.end > draft.start)) return { ok: false, message: AKARI_CHANGED_MESSAGE };
   const date = todayStr(new Date(draft.start));
   // 案を作った後にその時間を別の作業で記録していたら、二重に数えないよう断る
-  const overlapped = (await db.dailyTasks.where("date").equals(date).toArray()).some((t) =>
-    t.segments.some((s) => s.start < draft.end && (s.end ?? Date.now()) > draft.start)
-  );
+  // (本日の作業を通らずに足した実績の時間も数える)
+  const overlapped =
+    (await db.dailyTasks.where("date").equals(date).toArray()).some((t) =>
+      t.segments.some((s) => s.start < draft.end && (s.end ?? Date.now()) > draft.start)
+    ) ||
+    (await db.records.where("date").equals(date).toArray()).some((r) =>
+      recordSpans(r).some((s) => s.start < draft.end && s.end > draft.start)
+    );
   if (overlapped) return { ok: false, message: AKARI_CHANGED_MESSAGE };
   return withSnapshot(date, async () => {
     await recordSpanAsTask(date, category, name, draft.start, draft.end);
@@ -120,7 +132,8 @@ export async function acceptGap(draft: GapDraft, choice: { category: string; nam
 
 /**
  * 止め忘れの案を確定する: 計測中の作業を draft.endAt で完了にする(本日の作業の「終了時刻を指定して完了」と同じ
- * lib/tasks.ts finishDailyTask の endAtMs)。中断した作業の自動再開・紐づく先の完了確認は画面の側の処理なので行わない
+ * lib/tasks.ts finishDailyTask の endAtMs)。中断した作業の自動再開・紐づく先の完了確認は画面の側の処理なので、
+ * ここでは行わず、確定できた後に画面(TodaySection の afterFinish)が通常の終了と同じ後処理を呼ぶ
  */
 export async function acceptForgotStop(draft: ForgotStopDraft): Promise<AkariApplyResult> {
   const t = await db.dailyTasks.get(draft.taskId);

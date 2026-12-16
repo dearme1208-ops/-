@@ -1,7 +1,7 @@
 import { DEFAULT_WAITING_NUDGE_DAYS, DEFAULT_WAITING_TAGS, waitingInfo } from "../changeTracking";
 import { closeSegmentsAt } from "../provisionalSplit";
 import { DEFAULT_WORK_END, DEFAULT_WORK_START } from "../settings";
-import { formatClock, shiftDateStr } from "../time";
+import { daysBetweenDateStrs, formatClock, shiftDateStr } from "../time";
 import { todoLabel } from "../todoLabel";
 import type { BreakRange, DailyTask, MasterTask, TodoTask, WorkRecord } from "../types";
 import type { AkariDraft, AkariDraftKind, AkariFeedback, ForgotStopDraft, GapDraft, PlanDraft } from "./types";
@@ -17,11 +17,14 @@ import type { AkariDraft, AkariDraftKind, AkariFeedback, ForgotStopDraft, GapDra
 //    いつもの所要時間 = 作業マスタの想定時間 → 実績の中央値(直近10件) → 作業の想定時間 の順。
 //  - 記録のない時間(gap):
 //    (1) 今日の仮計測で、計った時間が5分以上のもの
-//    (2) 今日の作業の区間と区間の間で、定時内(休憩を除く)・今より前の、15分以上どの作業も計っていない時間
+//    (2) 今日の作業(と今日の実績)の区間と区間の間で、定時内(休憩を除く)・今より前の、15分以上どの作業も計っていない時間
 //    割り当て先の案: その間に完了したToDo → その作業(ToDoの実績・作業から作業マスタを探す)、
 //    無ければ過去4週間の同じ曜日・同じ時間帯(間の真ん中±45分)に、2日以上記録している作業マスタのうち最も多いもの。
 //  - 朝の段取り(plan): 正午より前か、今日の予定(未着手の作業)がまだ無い時だけ。今日の作業にまだ入っていない
 //    未完了のToDoから、期日切れ(古い順)→本日期日→返事待ちで催促の目安を過ぎたもの、を最大5件。
+//    「近く期日が来るもの」(soon): 期日の近いToDoの知らせ(TodoReminderModal と同じ effectiveDueDate・
+//    todo.reminderDaysBefore 日以内)のうち明日以降が期日のもの(期日切れ・本日は上の段取りで扱う)。最大5件・既定は印なし。
+//    起動時の窓の代わりなので、時間帯の条件は付けない(段取りの候補が無くても、これだけで下書きを出す)。
 //  - 却下した下書き(feedback.dismissed に今日の日付で入っているid)は、その日はもう出さない。
 //  - 控える: ある種類の却下が3回以上で、確定の2倍より多い時(isKindSuppressed)
 //      gap        … 時間は出すが、割り当て先の案(推測)は付けない
@@ -61,6 +64,8 @@ export interface AkariDraftInput {
   breaks?: BreakRange[];
   /** 返事待ちの設定。省略時は既定値(lib/changeTracking.ts) */
   waiting?: { tags: string[]; nudgeDays: number };
+  /** 期日の近いToDoの知らせ(todo.reminderEnabled / todo.reminderDaysBefore)。省略・null は知らせない */
+  dueSoon?: { daysBefore: number } | null;
 }
 
 /** 却下が続いている種類か(却下3回以上、かつ確定の2倍より多い) */
@@ -184,7 +189,7 @@ function hmOn(date: string, hm: string): number {
   return new Date(`${date}T${hm.padStart(5, "0")}:00`).getTime();
 }
 
-type Span = { start: number; end: number };
+export type Span = { start: number; end: number };
 
 function mergeSpans(list: Span[]): Span[] {
   const sorted = list.filter((i) => i.end > i.start).sort((a, b) => a.start - b.start);
@@ -211,9 +216,24 @@ function subtractSpans(pieces: Span[], remove: Span[]): Span[] {
   return rest;
 }
 
+/**
+ * 実績が記録している時間帯。区間(segments)があればそれ、無ければ startedAt〜endedAt が秒数とほぼ同じ長さの時だけ
+ * (合算・編集で区間を失った実績は、どこを記録したか分からないので数えない)。
+ * 本日の作業を通らずに足した実績(実績編集の「過去の実績を追加」= lib/tasks.ts addManualRecord など)の時間を、
+ * 記録のない時間として出し直さないために使う
+ */
+export function recordSpans(r: WorkRecord): Span[] {
+  if (r.segments?.length) return r.segments.filter((s) => s.end !== undefined && s.end > s.start).map((s) => ({ start: s.start, end: s.end! }));
+  if (r.endedAt > r.startedAt && r.endedAt - r.startedAt <= r.seconds * 1000 + MIN) return [{ start: r.startedAt, end: r.endedAt }];
+  return [];
+}
+
 function untrackedGaps(input: AkariDraftInput, todays: DailyTask[]): GapDraft[] {
   const { now, today } = input;
-  const covered = mergeSpans(todays.flatMap((t) => t.segments.map((s) => ({ start: s.start, end: s.end ?? now }))));
+  const covered = mergeSpans([
+    ...todays.flatMap((t) => t.segments.map((s) => ({ start: s.start, end: s.end ?? now }))),
+    ...input.records.filter((r) => r.date === today).flatMap(recordSpans),
+  ]);
   const ws = hmOn(today, input.workStart ?? DEFAULT_WORK_START);
   const we = Math.min(hmOn(today, input.workEnd ?? DEFAULT_WORK_END), now);
   const breaks = (input.breaks ?? []).map((b) => ({ start: hmOn(today, b.start), end: hmOn(today, b.end) }));
@@ -303,11 +323,17 @@ export function suggestForSpan(input: AkariDraftInput, start: number, end: numbe
 
 // ---- 朝の段取り ----
 
+/** 自分自身と未完了サブタスクの期日のうち最も早いもの(lib/todo.ts effectiveDueDate と同じ。DBを読まないようここに置く) */
+function effectiveDue(t: TodoTask, subs: TodoTask[]): string | undefined {
+  const dates = [t.dueDate, ...subs.filter((s) => !s.completed).map((s) => s.dueDate)].filter((d): d is string => !!d);
+  return dates.length ? dates.reduce((min, d) => (d < min ? d : min)) : undefined;
+}
+
 function planDraft(input: AkariDraftInput, todays: DailyTask[]): PlanDraft | null {
   const { now, today } = input;
   const nothingPlanned = !todays.some((t) => !t.isProvisional && t.status === "pending");
   const morning = new Date(now).getHours() < PLAN_UNTIL_HOUR;
-  if (isKindSuppressed(input.feedback, "plan") ? !nothingPlanned : !(morning || nothingPlanned)) return null;
+  const planTime = isKindSuppressed(input.feedback, "plan") ? nothingPlanned : morning || nothingPlanned;
 
   const todoById = new Map(input.todos.map((t) => [t.id, t]));
   const linked = new Set(todays.filter((t) => t.todoTaskId).map((t) => t.todoTaskId!));
@@ -324,18 +350,96 @@ function planDraft(input: AkariDraftInput, todays: DailyTask[]): PlanDraft | nul
     used.add(t.id);
     items.push({ todoId: t.id, title: todoLabel(t, todoById), category: todoCategory(t, todoById, input.projectTitleById), reason });
   };
-  open
-    .filter((t) => t.dueDate && t.dueDate < today)
-    .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!) || a.order - b.order)
-    .forEach((t) => push(t, `期日を${Math.round((dayMs(today) - dayMs(t.dueDate!)) / 86400000)}日過ぎています`));
-  open.filter((t) => t.dueDate === today).sort((a, b) => a.order - b.order).forEach((t) => push(t, "今日が期日です"));
-  const tags = input.waiting?.tags ?? DEFAULT_WAITING_TAGS;
-  const nudgeDays = input.waiting?.nudgeDays ?? DEFAULT_WAITING_NUDGE_DAYS;
-  open
-    .map((t) => ({ t, w: waitingInfo(t, tags, nudgeDays, now) }))
-    .filter((x) => x.w?.overdue)
-    .sort((a, b) => (b.w!.days ?? 0) - (a.w!.days ?? 0))
-    .forEach(({ t, w }) => push(t, `「${w!.tag}」になって${w!.days}日目です。そろそろ確かめどきです`));
-  if (items.length === 0) return null;
-  return { kind: "plan", id: `plan:${today}`, items };
+  if (planTime) {
+    open
+      .filter((t) => t.dueDate && t.dueDate < today)
+      .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!) || a.order - b.order)
+      .forEach((t) => push(t, `期日を${Math.round((dayMs(today) - dayMs(t.dueDate!)) / 86400000)}日過ぎています`));
+    open.filter((t) => t.dueDate === today).sort((a, b) => a.order - b.order).forEach((t) => push(t, "今日が期日です"));
+    const tags = input.waiting?.tags ?? DEFAULT_WAITING_TAGS;
+    const nudgeDays = input.waiting?.nudgeDays ?? DEFAULT_WAITING_NUDGE_DAYS;
+    open
+      .map((t) => ({ t, w: waitingInfo(t, tags, nudgeDays, now) }))
+      .filter((x) => x.w?.overdue)
+      .sort((a, b) => (b.w!.days ?? 0) - (a.w!.days ?? 0))
+      .forEach(({ t, w }) => push(t, `「${w!.tag}」になって${w!.days}日目です。そろそろ確かめどきです`));
+  }
+
+  const soon: NonNullable<PlanDraft["soon"]> = [];
+  const daysBefore = input.dueSoon ? Math.max(0, Math.floor(input.dueSoon.daysBefore)) : 0;
+  if (daysBefore > 0) {
+    const subsByParent = new Map<string, TodoTask[]>();
+    for (const t of input.todos) if (t.parentTaskId) subsByParent.set(t.parentTaskId, [...(subsByParent.get(t.parentTaskId) ?? []), t]);
+    open
+      .filter((t) => !t.parentTaskId && !used.has(t.id))
+      .map((t) => ({ t, due: effectiveDue(t, subsByParent.get(t.id) ?? []) }))
+      .map((x) => ({ ...x, days: x.due ? daysBetweenDateStrs(today, x.due) : -1 }))
+      .filter((x) => x.days >= 1 && x.days <= daysBefore)
+      .sort((a, b) => a.due!.localeCompare(b.due!) || a.t.order - b.t.order)
+      .slice(0, PLAN_MAX_ITEMS)
+      .forEach(({ t, days }) =>
+        soon.push({
+          todoId: t.id,
+          title: todoLabel(t, todoById),
+          category: todoCategory(t, todoById, input.projectTitleById),
+          reason: days === 1 ? "明日が期日です" : `${days}日後が期日です`,
+        })
+      );
+  }
+  if (items.length === 0 && soon.length === 0) return null;
+  return soon.length ? { kind: "plan", id: `plan:${today}`, items, soon } : { kind: "plan", id: `plan:${today}`, items };
+}
+
+// ---- 止め忘れの下書きを留めておく ----
+//
+// 止め忘れは「最後の操作から20分以上たっている」ことを条件にしているが、最後の操作の時刻は
+// 利用者が戻ってきて何か触るたびに進む。下書きは1分ごとに作り直すので、そのままだと戻ってきた途端
+// (下書きを読んでいる間)に条件が外れて、下書きが消えてしまう。
+// そこで一度出した止め忘れの下書きは、そのまま留めておく(終わったと思われる時刻も出した時のまま)。
+// 留めた下書きを下げるのは: 確定した(区間が閉じる)・「まだ続けている」で却下した(今日の dismissed に入る)・
+// 作業が計測中でなくなった/別の区間になった(一時停止・終了・再開など)時だけ。
+// 留めたものは設定(AKARI_FORGOT_LATCH_KEY)に置くので、開き直しても同じ下書きが出る
+
+export const AKARI_FORGOT_LATCH_KEY = "akari.forgotStopLatch";
+
+export function parseForgotLatch(json: string | null | undefined): ForgotStopDraft[] {
+  if (!json) return [];
+  try {
+    const raw = JSON.parse(json);
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(
+      (d): d is ForgotStopDraft =>
+        !!d && d.kind === "forgotStop" && typeof d.id === "string" && typeof d.taskId === "string" && typeof d.endAt === "number"
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** 留めた下書きが今も意味を持つか: 作業がまだ同じ区間で計測中で、今日却下していない */
+function latchStillValid(d: ForgotStopDraft, dailyTasks: DailyTask[], feedback: AkariFeedback, today: string): boolean {
+  if (feedback.dismissed[d.id] === today) return false;
+  const t = dailyTasks.find((x) => x.id === d.taskId);
+  if (!t || t.status !== "running" || t.date !== today) return false;
+  const open = [...t.segments].reverse().find((s) => s.end === undefined);
+  return !!open && d.id === `forgotStop:${t.id}:${open.start}` && d.endAt >= open.start;
+}
+
+/**
+ * 作り直した下書きに、留めておいた止め忘れの下書きを合わせる。
+ * 戻り値の latch は次に留めておくもの(今出ている止め忘れの下書きすべて)。drafts の止め忘れは留めたものを優先する
+ */
+export function mergeForgotLatch(
+  drafts: AkariDraft[],
+  latched: ForgotStopDraft[],
+  dailyTasks: DailyTask[],
+  feedback: AkariFeedback,
+  today: string
+): { drafts: AkariDraft[]; latch: ForgotStopDraft[] } {
+  const keep = latched.filter((d) => latchStillValid(d, dailyTasks, feedback, today));
+  const keptIds = new Set(keep.map((d) => d.id));
+  const fresh = drafts.filter((d): d is ForgotStopDraft => d.kind === "forgotStop" && !keptIds.has(d.id));
+  const latch = [...keep, ...fresh];
+  const others = drafts.filter((d) => d.kind !== "forgotStop");
+  return { drafts: [...latch, ...others], latch };
 }

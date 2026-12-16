@@ -3,6 +3,8 @@
 import { useEffect } from "react";
 import { useSetting } from "@/lib/settings";
 import { writeBootSnapshot } from "@/lib/boot";
+import { HOME_LAYOUT_KEY } from "@/lib/akari/types";
+import { isAkariLayout } from "@/components/akari/useAkariLayout";
 
 const THEMED_MODES = [
   "lobotomy",
@@ -32,6 +34,8 @@ const THEMED_MODES = [
 export default function VisualModeInit() {
   const [visualMode] = useSetting("theme.visualMode", "off");
   const [applyWording] = useSetting("theme.applyWording", "true");
+  // 森の並べ方(今の森 / 灯りの書記)。灯りの書記の見た目は html[data-home-layout="akari"] の下にだけ書く
+  const [homeLayout] = useSetting(HOME_LAYOUT_KEY, "classic");
 
   useEffect(() => {
     const mode = THEMED_MODES.includes(visualMode) ? visualMode : "off";
@@ -45,6 +49,10 @@ export default function VisualModeInit() {
     document.documentElement.setAttribute("data-wording", wording);
     writeBootSnapshot({ wording });
   }, [applyWording]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-home-layout", isAkariLayout(visualMode, homeLayout) ? "akari" : "classic");
+  }, [visualMode, homeLayout]);
 
   return null;
 }

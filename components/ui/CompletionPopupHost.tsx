@@ -8,6 +8,8 @@ import { buzz } from "@/lib/haptics";
 import { recordHistory } from "@/lib/toast";
 import { forestBloom } from "@/lib/forestScene";
 import Icon from "./Icon";
+import { useAkariLayout } from "@/components/akari/useAkariLayout";
+import { isCompletionQuiet } from "@/lib/akari/quiet";
 
 const DISPLAY_MS = 4500;
 // 「元に戻す」を押せるよう、取り消せる完了は少し長く出しておく
@@ -20,10 +22,14 @@ const DISPLAY_MS_UNDO = 7000;
 export default function CompletionPopupHost() {
   const [items, setItems] = useState<CompletionInfo[]>([]);
   const { wordingThemedMode } = useVisualMode();
+  // 灯りの書記(森の新しい形)では大きなカードを出さず、その場に小さな「済」の判子を押す(元に戻すは残す)
+  const { akari } = useAkariLayout();
 
   useEffect(
     () =>
       subscribeCompletionPopup((info) => {
+        // 灯りの下書きを確定した時の完了は出さない(灯りの「元に戻す」付きの知らせだけにし、元に戻すを二重にしない。lib/akari/quiet.ts)
+        if (isCompletionQuiet()) return;
         buzz([12, 60, 12]);
         // 森ではヘッダーの蛍と月が一度だけ明るくなる(森以外はキャンバスが無いので何も起きない)
         forestBloom();
@@ -48,6 +54,16 @@ export default function CompletionPopupHost() {
   );
 
   if (items.length === 0) return null;
+
+  if (akari) {
+    return (
+      <div className="flex w-72 max-w-full flex-col gap-2">
+        {items.map((item) => (
+          <AkariStamp key={item.id} item={item} onClose={() => setItems((prev) => prev.filter((i) => i.id !== item.id))} />
+        ))}
+      </div>
+    );
+  }
 
   // 置き場所はToastHostの列の中(通知と同じ列に縦に積む。別々に固定すると、完了と
   // デイリーチャレンジ達成のように同時に出るものが画面の上で重なっていた)
@@ -132,6 +148,49 @@ function CompletionCard({
       <button className="shrink-0 text-cream/40 hover:text-cream" onClick={onClose} aria-label="閉じる">
         ×
       </button>
+    </div>
+  );
+}
+
+// 灯りの書記の完了: 作業名と実績だけの細い札に「済」の判子。取り消せる完了は「元に戻す」を、
+// 次にやる作業があれば大きなカードと同じ「次：…」(data-testid completion-next)を添える
+function AkariStamp({ item, onClose }: { item: CompletionInfo; onClose: () => void }) {
+  return (
+    <div className="akari-stamp panel pointer-events-auto flex-wrap" role="status" data-testid="akari-stamp">
+      <span className="akari-stamp-seal" aria-hidden="true">
+        済
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-bold text-cream">{item.name}</div>
+        <div className="num text-xs text-cream/60">実績 {formatHms(item.seconds)}</div>
+      </div>
+      {item.undo && (
+        <button
+          className="akari-stamp-undo"
+          onClick={async () => {
+            onClose();
+            await item.undo?.();
+          }}
+        >
+          元に戻す
+        </button>
+      )}
+      <button className="akari-stamp-close" onClick={onClose} aria-label="閉じる">
+        ×
+      </button>
+      {item.next && (
+        <button
+          className="btn-pill-outline flex w-full basis-full items-center justify-between gap-2 px-3 py-1 text-left text-xs"
+          onClick={async () => {
+            onClose();
+            await item.next?.start();
+          }}
+          data-testid="completion-next"
+        >
+          <span className="min-w-0 truncate">次：{item.next.name}</span>
+          <span className="shrink-0 text-[10px] font-normal opacity-75">{item.next.hint}</span>
+        </button>
+      )}
     </div>
   );
 }

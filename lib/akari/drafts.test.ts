@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeAkariDrafts, isKindSuppressed, typicalSeconds, type AkariDraftInput } from "./drafts";
+import { computeAkariDrafts, isKindSuppressed, mergeForgotLatch, parseForgotLatch, typicalSeconds, type AkariDraftInput } from "./drafts";
 import { EMPTY_FEEDBACK } from "./feedback";
 import type { AkariFeedback, ForgotStopDraft, GapDraft, PlanDraft } from "./types";
 import type { DailyTask, MasterTask, TodoTask, WorkRecord } from "../types";
@@ -96,6 +96,24 @@ describe("記録のない時間(gap)", () => {
       [`gap:${at("13:00")}-${at("13:30")}`, at("13:00"), at("13:30")],
     ]);
     expect(drafts.every((d) => d.kind === "gap" && !d.provisionalTaskId)).toBe(true);
+  });
+
+  it("本日の作業を通らずに足した今日の実績の時間は、空白に数えない(区間を失った実績は長さが合う時だけ)", () => {
+    const drafts = computeAkariDrafts(
+      base({
+        dailyTasks: [done("a", "09:00", "09:30"), done("b", "11:00", "11:30")],
+        records: [
+          // 実績編集の「過去の実績を追加」: 10:00-10:30
+          rec("m", TODAY, "10:00", "10:30", "mm"),
+          // 区間が無く、始まり〜終わりが秒数より長い実績(どこか分からない)は数えない
+          rec("x", TODAY, "09:30", "11:00", "xx", { segments: undefined, seconds: 600 }),
+        ],
+      })
+    ) as GapDraft[];
+    expect(drafts.map((d) => [d.start, d.end])).toEqual([
+      [at("09:30"), at("10:00")],
+      [at("10:30"), at("11:00")],
+    ]);
   });
 
   it("5分以上の仮計測を出す(計測中なら今まで)。5分未満は出さない", () => {
@@ -300,5 +318,73 @@ describe("並び順と控え", () => {
     expect(isKindSuppressed(fb({ rejected: { gap: 3, forgotStop: 0, plan: 0 } }), "gap")).toBe(true);
     expect(isKindSuppressed(fb({ rejected: { gap: 4, forgotStop: 0, plan: 0 }, accepted: { gap: 2, forgotStop: 0, plan: 0 } }), "gap")).toBe(false);
     expect(isKindSuppressed(fb({ rejected: { gap: 5, forgotStop: 0, plan: 0 }, accepted: { gap: 2, forgotStop: 0, plan: 0 } }), "gap")).toBe(true);
+  });
+});
+
+describe("止め忘れの下書きを留めておく(mergeForgotLatch)", () => {
+  const masters = [master("m", "受注入力", { estimatedSeconds: 40 * 60 })];
+  const running = task("r", { status: "running", masterTaskId: "m", name: "受注入力", segments: [{ start: at("09:00") }] });
+
+  it("戻ってきて操作した後(最後の操作が進んで作り直しでは出ない)も、出した下書きを同じ時刻のまま出し続ける", () => {
+    const first = computeAkariDrafts(base({ now: at("11:00"), dailyTasks: [running], masters, lastActivityAt: at("10:15") }));
+    const m1 = mergeForgotLatch(first, [], [running], fb(), TODAY);
+    expect(m1.latch).toHaveLength(1);
+    expect(m1.latch[0].endAt).toBe(at("10:15"));
+    // 11:01 に操作 → 作り直しでは出ない
+    const again = computeAkariDrafts(base({ now: at("11:02"), dailyTasks: [running], masters, lastActivityAt: at("11:01") }));
+    expect(again).toEqual([]);
+    const m2 = mergeForgotLatch(again, parseForgotLatch(JSON.stringify(m1.latch)), [running], fb(), TODAY);
+    expect(m2.drafts).toEqual(m1.latch);
+  });
+
+  it("「まだ続けている」(今日却下)・区間が閉じた・計測中でなくなった時は下げる", () => {
+    const d = computeAkariDrafts(base({ now: at("11:00"), dailyTasks: [running], masters, lastActivityAt: at("10:15") }));
+    const latch = mergeForgotLatch(d, [], [running], fb(), TODAY).latch;
+    const id = latch[0].id;
+    expect(mergeForgotLatch([], latch, [running], fb({ dismissed: { [id]: TODAY } }), TODAY).drafts).toEqual([]);
+    const finished = { ...running, status: "done" as const, segments: [{ start: at("09:00"), end: at("10:15") }] };
+    expect(mergeForgotLatch([], latch, [finished], fb(), TODAY).drafts).toEqual([]);
+    const resumed = { ...running, segments: [{ start: at("09:00"), end: at("10:00") }, { start: at("10:30") }] };
+    expect(mergeForgotLatch([], latch, [resumed], fb(), TODAY)).toEqual({ drafts: [], latch: [] });
+  });
+
+  it("留めたものと作り直したものが同じ下書きなら一つにし、ほかの下書きはそのまま後ろに並べる", () => {
+    const d = computeAkariDrafts(base({ now: at("11:00"), dailyTasks: [running, done("a", "08:00", "08:30")], masters, lastActivityAt: at("10:15") }));
+    const latch = mergeForgotLatch(d, [], [running], fb(), TODAY).latch;
+    const m = mergeForgotLatch(d, latch, [running], fb(), TODAY);
+    expect(m.drafts.filter((x) => x.kind === "forgotStop")).toHaveLength(1);
+    expect(m.drafts.length).toBe(d.length);
+    expect(parseForgotLatch("壊れた")).toEqual([]);
+  });
+});
+
+describe("段取りの「近く期日が来るもの」(soon)", () => {
+  it("知らせの日数以内で明日以降が期日のToDo(サブタスクの期日も見る)を、段取りの候補とは別に並べる", () => {
+    const todos = [
+      todo("late", { dueDate: "2026-12-10" }),
+      todo("tomorrow", { dueDate: "2026-12-16" }),
+      todo("in3", { dueDate: "2026-12-18" }),
+      todo("in5", { dueDate: "2026-12-20" }),
+      todo("parent"),
+      todo("sub", { parentTaskId: "parent", dueDate: "2026-12-17" }),
+    ];
+    const d = computeAkariDrafts(base({ now: at("09:00"), todos, dueSoon: { daysBefore: 3 } })) as PlanDraft[];
+    expect(d[0].items.map((i) => i.todoId)).toEqual(["late"]);
+    expect(d[0].soon!.map((i) => [i.todoId, i.reason])).toEqual([
+      ["tomorrow", "明日が期日です"],
+      ["parent", "2日後が期日です"],
+      ["in3", "3日後が期日です"],
+    ]);
+    // 知らせない設定なら出さない
+    expect((computeAkariDrafts(base({ now: at("09:00"), todos, dueSoon: null }))[0] as PlanDraft).soon).toBeUndefined();
+  });
+
+  it("午後で予定がある日でも、近く期日が来るものだけで下書きを出す", () => {
+    const todos = [todo("late", { dueDate: "2026-12-10" }), todo("tomorrow", { dueDate: "2026-12-16" })];
+    const pending = [task("x", { status: "pending" })];
+    const d = computeAkariDrafts(base({ now: at("15:00"), todos, dailyTasks: pending, dueSoon: { daysBefore: 1 } })) as PlanDraft[];
+    expect(d).toHaveLength(1);
+    expect(d[0].items).toEqual([]);
+    expect(d[0].soon!.map((i) => i.todoId)).toEqual(["tomorrow"]);
   });
 });

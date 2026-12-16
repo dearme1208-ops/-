@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useSetting } from "@/lib/settings";
+import { HOME_LAYOUT_KEY } from "@/lib/akari/types";
 import {
   DEFAULT_CUSTOM_CREAM_RGB,
   DEFAULT_CUSTOM_INK_RGB,
@@ -276,6 +277,7 @@ export default function AppearanceSection() {
             ただし<b>そのまま復活させただけではありません</b>。元のブックには「メモ」シートがあり、当時の不満がそのまま書き残されていました。それぞれに手を入れてあります——「予定時間をずらさないといけない」→<b>予定を下にが1回で済む</b>／「行が狭い」→<b>行高と目盛り幅を画面上で変えられる</b>／「予定と実績の縦並びわかりにくい」→<b>ペアを縦線で括り実績行に「実」の印</b>／「バーがどれがどれか」「バーに文字」→<b>帯の中に作業名を書き込み</b>／「時間超過を赤文字に」→<b>超過分を赤字で併記</b>／「途中の場合何か出したい」→<b>計測中は帯が伸び続け、現在時刻の線が走る</b>／「新しい項目が出来た際に取り入れれるようにしたい」→<b>作業項目からその場で新規登録</b>／「予定内外の合計がおかしい」→<b>実データから毎回数え直し</b>。当時17:00固定だった時間外の区切りは設定タブの定時に、10:00・12:00・15:00の休憩の目印は設定タブの休憩時間帯に繋いであります（未登録なら当時の時刻を使います）。
           </p>
         )}
+        {visualMode === "home" && <HomeLayoutSetting />}
         {visualMode === "off" && (
           <p className="text-xs text-cream/50">
             通常表示です。計測中・予測超過の強調表示自体は演出テーマに関わらず常に有効です。
@@ -531,6 +533,58 @@ function NatsuyasumiTimeSetting() {
         ONにすると、ヘッダーが端末の現在時刻に合わせて昼(5-16時)・夕方(17-18時)・夜(19-4時)を描き分けます。夜は太陽の代わりに月と星、蝶の代わりに蛍が現れます。天気連動と組み合わせて使えます（例: 夜の夕立、夜のくもり）。
         {image && " 現在はオリジナルの代わりに自分の画像を使用中のため、この設定は反映されません。"}
       </p>
+    </div>
+  );
+}
+
+// 森の並べ方。「今の森」(既定)と、本日の作業を いま・灯りの下書き・つぎ の一頁にする「灯りの書記」を選ぶ
+function HomeLayoutSetting() {
+  const [layoutRaw, setLayout] = useSetting(HOME_LAYOUT_KEY, "classic");
+  const layout = layoutRaw === "akari" ? "akari" : "classic";
+  const options = [
+    { value: "classic", label: "今の森", note: "これまでどおり、本日の作業にすべての表示を並べます。" },
+    {
+      value: "akari",
+      label: "灯りの書記（新）",
+      note: "本日の作業を「いま・灯りの下書き・つぎ」の一頁にし、アプリの下書きをひと押しで確かめるだけにします。",
+    },
+  ] as const;
+  return (
+    <div className="space-y-2 border-t border-cream/10 pt-3" data-testid="home-layout-setting">
+      <p className="text-xs font-bold text-cream/80" id="home-layout-label">
+        森の並べ方
+      </p>
+      {/* 選択肢は radiogroup の作法どおり、選んでいるものだけを Tab で止め、矢印キーで選び直す(roving tabindex) */}
+      <div
+        className="flex flex-wrap gap-2"
+        role="radiogroup"
+        aria-labelledby="home-layout-label"
+        onKeyDown={(e) => {
+          const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+          const edge = e.key === "Home" ? 0 : e.key === "End" ? options.length - 1 : -1;
+          if (step === 0 && edge < 0) return;
+          e.preventDefault();
+          const cur = options.findIndex((o) => o.value === layout);
+          const idx = edge >= 0 ? edge : (cur + step + options.length) % options.length;
+          setLayout(options[idx].value);
+          const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+          buttons[idx]?.focus();
+        }}
+      >
+        {options.map((o) => (
+          <button
+            key={o.value}
+            role="radio"
+            aria-checked={layout === o.value}
+            tabIndex={layout === o.value ? 0 : -1}
+            className={layout === o.value ? "btn-pill text-xs" : "btn-pill-outline text-xs"}
+            onClick={() => setLayout(o.value)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-cream/50">{options.find((o) => o.value === layout)!.note}</p>
     </div>
   );
 }

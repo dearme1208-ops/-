@@ -177,11 +177,17 @@ import { CallingCardPanel, PersonaStatsPanel } from "@/components/sections/today
 import { addQuickStamp } from "@/lib/quickStamp";
 import { TODAY_ACTION_EVENT } from "@/lib/todayActions";
 import type { QuickStamp, TodoTask } from "@/lib/types";
+import AkariOnePage, { AKARI_PROVISIONAL_ANCHOR, AkariLayoutSwitch } from "@/components/akari/AkariOnePage";
+import { useAkariLayout } from "@/components/akari/useAkariLayout";
 
 const OVERRUN_REPROMPT_MS = 20 * 60 * 1000;
 // 過去の日のカードに渡す、空の計測状態(毎回作り直すと完了カードの描き直しを省けないので固定する)
 const EMPTY_IDS = new Set<string>();
 const EMPTY_SECONDS = new Map<string, number>();
+// 灯りの書記の下書きに渡す空の一覧(読み込み中に毎回作り直して下書きを作り直さないよう固定する)
+const EMPTY_RECORDS: WorkRecord[] = [];
+const EMPTY_TODOS: TodoTask[] = [];
+const EMPTY_MASTERS: MasterTask[] = [];
 
 // 最後に操作した時刻を、同じアプリを開いているほかの窓と共有するためのキー(放置検知に使う)
 const ACTIVITY_KEY = "koutei.lastActivityAt";
@@ -300,6 +306,8 @@ export default function TodaySection({
   const [favoritesCollapsedStr, setFavoritesCollapsedStr] = useSetting("today.collapseFavorites", "false");
   const favoritesCollapsed = favoritesCollapsedStr === "true";
   const { va11hallaMode, themedMode, wordingThemedMode } = useVisualMode();
+  // 森の新しい形「灯りの書記」。実行中の中身を一頁にし、「まだこの作業中ですか?」の窓は止め忘れの下書きに任せる
+  const { akari: akariLayout } = useAkariLayout();
   const [manualAllocation, setManualAllocation] = useState<AutoAllocationResult | null>(null);
   const [manualAllocationAt, setManualAllocationAt] = useState<number | null>(null);
   const [pendingStart, setPendingStart] = useState<
@@ -500,6 +508,7 @@ export default function TodaySection({
   const linkedTodoTasks = useLiveQuery(() => db.todoTasks.toArray(), []);
 
   const projectMap = useMemo(() => new Map((projects ?? []).map((p) => [p.id, p])), [projects]);
+  const projectTitleById = useMemo(() => new Map((projects ?? []).map((p) => [p.id, p.title])), [projects]);
   const todoTaskMap = useMemo(() => new Map((linkedTodoTasks ?? []).map((t) => [t.id, t])), [linkedTodoTasks]);
   // 案件の段階・ToDoのサブタスクから追加した作業は、通知などで「案件名 › 作業名」と出す(lib/workContext.ts)
   const workCtxSrc = useMemo(() => buildWorkContextSources(projects, linkedTodoTasks), [projects, linkedTodoTasks]);
@@ -710,12 +719,14 @@ export default function TodaySection({
       if (
         elapsedMs > predMs + OVERRUN_REPROMPT_MS &&
         (!shown || sinceDismiss > OVERRUN_REPROMPT_MS) &&
-        !overrunTask
+        !overrunTask &&
+        // 灯りの書記では窓を出さず、止め忘れの下書き(灯りの下書き)で確かめる
+        !akariLayout
       ) {
         setOverrunTask(task);
       }
     }
-  }, [now, tasks, overrunTask, predictedSecondsByTaskId]);
+  }, [now, tasks, overrunTask, predictedSecondsByTaskId, akariLayout]);
 
   // タイムボックス(時間割)。枠の始まりは上の予定時刻の自動開始がそのまま受け持ち、
   // 枠の終わりで「時間です」と音・通知で知らせて、止めるか延ばすかを選ばせる
@@ -2460,7 +2471,8 @@ export default function TodaySection({
     if (!(await finishDailyTask(task, options))) return false;
     // 放置検知・位置情報による無人での自動打ち切りもここを通るが、それらは今まさに
     // 完了操作をしたわけではないので、タブ切り替えの対象から外す(仮計測は必ず該当する)
-    if (!task.isProvisional) {
+    // 灯りの書記では一頁(実行中)のままにする(一頁の「つぎ」と完了の判子から次を選べるので、予定タブへ移らない)
+    if (!task.isProvisional && !akariLayout) {
       // 完了させたら、次に何をするか選びやすいよう「予定」タブに切り替える
       setTaskViewTab("pending");
     }
@@ -2498,6 +2510,12 @@ export default function TodaySection({
   async function finishTask(task: DailyTask, endAtOverride?: number) {
     // 2回目の「終了」(連打)では、紐づく先の確認や中断作業の再開を繰り返さない
     if (!(await commitFinish(task, { endAtMs: endAtOverride }))) return;
+    await afterFinish(task);
+  }
+
+  // 「終了」の後処理: 紐づく先(段階・案件・ToDo)の完了確認と、中断していた作業の自動再開。
+  // 灯りの書記の止め忘れの下書きを確定した時(lib/akari/apply.ts acceptForgotStop)も、同じ後処理をここで行う
+  async function afterFinish(task: DailyTask) {
     queueLinkedCompletionConfirms(task);
     // トラブル対応・予定の自動差し込みなどで中断した作業（仮計測含む、複数ある場合も全て）を自動的に再開する
     if (task.resumeTaskIds && task.resumeTaskIds.length > 0) {
@@ -3259,6 +3277,34 @@ export default function TodaySection({
     movePendingTask,
     pendingOrderIds,
   };
+  // 灯りの書記の一頁に渡すもの。計測の開始・停止は作業カードと同じ処理をそのまま使う
+  const akariHandlers = {
+    startTask: (task: DailyTask) => startTask(task, undefined, true),
+    pauseTask,
+    finishTask: (task: DailyTask) => finishTask(task),
+    finishAt: setFinishAtTask,
+    addTask: () => {
+      setPastDate(null);
+      setShowAddDialog(true);
+    },
+    openPendingTab: () => setTaskViewTab("pending"),
+    workLabel,
+    // 止め忘れの下書きを確定した後: 通常の「終了」と同じ後処理(確定前の作業の控えから)
+    afterForgotStop: (taskId: string) => {
+      const t = (tasks ?? []).find((x) => x.id === taskId);
+      if (t) void afterFinish(t);
+    },
+  };
+  const akariDraftInput = {
+    records: projectRecords ?? EMPTY_RECORDS,
+    todos: linkedTodoTasks ?? EMPTY_TODOS,
+    masters: allMasterTasks ?? EMPTY_MASTERS,
+    lastActivityAt: lastActivityAt(lastActivityRef.current),
+    projectTitleById: projectTitleById,
+    workStart: standardWorkStart,
+    workEnd: standardWorkEnd,
+    breaks: breakRanges,
+  };
   // 過去の日のカード: 計測・予測・体調(今日の体調ログ)は今日だけのものなので外す
   const pastCardCtx: TaskCardContext = {
     ...taskCardCtx,
@@ -3443,6 +3489,22 @@ export default function TodaySection({
       {tasks === undefined || !layoutSettingsLoaded ? (
         <div className="min-h-screen" aria-busy="true" />
       ) : (
+      <AkariLayoutSwitch
+        // 一頁は今日だけ(過去の日を見ている時は、この外の過去の日の表示になる)
+        active={akariLayout && taskViewTab === "running" && !background && !isPastView}
+        renderPage={({ openFold }) => (
+          <AkariOnePage
+            now={now}
+            today={date}
+            tasks={tasks ?? []}
+            draftInput={akariDraftInput}
+            predictedSecondsByTaskId={predictedSecondsByTaskId}
+            projectedFinishByTaskId={projectedFinishByTaskId}
+            handlers={akariHandlers}
+            onOpenProvisional={() => openFold(AKARI_PROVISIONAL_ANCHOR)}
+          />
+        )}
+      >
       <div className={`space-y-4 ${taskViewTab !== "board" ? "xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start xl:gap-x-6 xl:space-y-0" : ""}`}>
       <div className="min-w-0 space-y-4">
       {taskViewTab === "board" && <UnifiedBoardSection onOpenTodo={onOpenTodoTab} />}
@@ -3476,20 +3538,30 @@ export default function TodaySection({
           )}
         </div>
       )}
-      {provisionalTask && taskViewTab === "running" && (
-        <ProvisionalTaskCard
-          task={provisionalTask}
-          now={now}
-          candidateTasks={candidateTasks}
-          completedTasks={completedTasksForProvisional}
-          favorites={favorites ?? []}
-          onAssignExisting={resolveProvisionalToExisting}
-          onAssignNew={resolveProvisionalAsNew}
-          onFinishAsIs={resolveProvisionalFinish}
-          onRecordAs={resolveProvisionalRecordAs}
-          onSplit={resolveProvisionalSplit}
-        />
-      )}
+      {provisionalTask && taskViewTab === "running" && (() => {
+        const card = (
+          <ProvisionalTaskCard
+            task={provisionalTask}
+            now={now}
+            candidateTasks={candidateTasks}
+            completedTasks={completedTasksForProvisional}
+            favorites={favorites ?? []}
+            onAssignExisting={resolveProvisionalToExisting}
+            onAssignNew={resolveProvisionalAsNew}
+            onFinishAsIs={resolveProvisionalFinish}
+            onRecordAs={resolveProvisionalRecordAs}
+            onSplit={resolveProvisionalSplit}
+          />
+        );
+        // 灯りの書記の下書きの「分ける」から、このカードへ寄せるための目印(今の森では包まない)
+        return akariLayout ? (
+          <div id={AKARI_PROVISIONAL_ANCHOR} className="scroll-mt-4">
+            {card}
+          </div>
+        ) : (
+          card
+        );
+      })()}
 
       {/* 期限切れ・本日期限がどちらも0件なら、枠は出さず1行だけにする */}
       {taskViewTab === "pending" &&
@@ -3994,6 +4066,7 @@ export default function TodaySection({
         )}
       </div>
       </div>
+      </AkariLayoutSwitch>
       )}
       </>
       )}
@@ -4262,7 +4335,7 @@ export default function TodaySection({
         />
       )}
 
-      {overrunTask && (
+      {overrunTask && !akariLayout && (
         <OverrunPromptDialog
           task={overrunTask}
           onKeepGoing={async () => {

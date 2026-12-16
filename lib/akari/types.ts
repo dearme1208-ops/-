@@ -31,6 +31,12 @@ export interface PlanDraft {
   kind: "plan";
   id: string;
   items: { todoId: string; title: string; category: string; reason: string }[];
+  /**
+   * 近く期日が来るもの(期日の近いToDoの知らせ「todo.reminderDaysBefore」日以内で、明日以降が期日のもの)。
+   * 灯りの書記では起動時の「期日が近いTodo」の窓を出さないので、その代わりにここへ控えめに並べる。
+   * 既定では印を付けない(入れるかは利用者が決める)
+   */
+  soon?: { todoId: string; title: string; category: string; reason: string }[];
 }
 
 export type AkariDraft = GapDraft | ForgotStopDraft | PlanDraft;

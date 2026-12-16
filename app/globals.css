@@ -6033,3 +6033,393 @@ html[data-visual-mode="home"] .cp-dio-near {
   }
 }
 /* ══ ここまで: 森の完了カードの小さな景色 ══ */
+
+/* ══ ここから: 灯りの書記(森の新しい形)。html[data-home-layout="akari"] の時だけ効く ══
+   本日の作業の「実行中」を いま・灯りの下書き・つぎ の一頁にする(components/akari/*)。
+   色は森の固定色(若葉=--accent-rgb、琥珀=--forest-amber-rgb)だけを使い、下書きには温かい灯りの縁を付ける。
+   押せるものはすべて44px以上。広い画面では左に いま+下書き、右に つぎ を並べる */
+html[data-home-layout="akari"] {
+  --akari-lamp-rgb: var(--forest-amber-rgb);
+}
+html[data-home-layout="akari"] .akari-page {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  html[data-home-layout="akari"] .akari-page {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+    gap: 1.5rem;
+  }
+}
+html[data-home-layout="akari"] .akari-main,
+html[data-home-layout="akari"] .akari-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+html[data-home-layout="akari"] .akari-label,
+html[data-home-layout="akari"] .akari-tray-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgb(var(--cream-rgb) / 0.72);
+}
+html[data-home-layout="akari"] .akari-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  border-radius: 999px;
+  background: rgb(var(--akari-lamp-rgb));
+  box-shadow: 0 0 10px 2px rgb(var(--akari-lamp-rgb) / 0.45);
+}
+html[data-home-layout="akari"] .akari-dot-moss {
+  background: rgb(var(--accent-rgb));
+  box-shadow: 0 0 10px 2px rgb(var(--accent-rgb) / 0.4);
+}
+html[data-home-layout="akari"] .akari-cat {
+  display: inline-block;
+  font-size: 0.75rem;
+  color: rgb(var(--cream-rgb) / 0.58);
+}
+html[data-home-layout="akari"] .akari-quiet {
+  font-size: 0.8125rem;
+  color: rgb(var(--cream-rgb) / 0.6);
+}
+
+/* --- いま --- */
+html[data-home-layout="akari"] .akari-now {
+  padding: 1rem 1.125rem 1.125rem;
+  border: 1px solid rgb(var(--accent-rgb) / 0.35);
+}
+html[data-home-layout="akari"] .akari-now[data-state="paused"] {
+  border-color: rgb(var(--akari-lamp-rgb) / 0.4);
+}
+html[data-home-layout="akari"] .akari-paused-tag {
+  margin-left: 0.25rem;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  color: rgb(var(--akari-lamp-rgb));
+  border: 1px solid rgb(var(--akari-lamp-rgb) / 0.5);
+}
+html[data-home-layout="akari"] .akari-now-name {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: rgb(var(--cream-rgb));
+  overflow-wrap: anywhere;
+}
+html[data-home-layout="akari"] .akari-now-timer {
+  margin: 0.25rem 0 0.125rem;
+  font-size: clamp(2.5rem, 11vw, 3.25rem);
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--accent-rgb));
+}
+html[data-home-layout="akari"] .akari-now-timer.is-over {
+  color: rgb(var(--akari-lamp-rgb));
+}
+html[data-home-layout="akari"] .akari-now-idle {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 1rem;
+  color: rgb(var(--cream-rgb) / 0.75);
+}
+
+/* --- ボタン(共通) --- */
+html[data-home-layout="akari"] .akari-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+html[data-home-layout="akari"] .akari-btn {
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: rgb(var(--cream-rgb) / 0.9);
+  background: rgb(var(--cream-rgb) / 0.06);
+  border: 1px solid rgb(var(--cream-rgb) / 0.22);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+html[data-home-layout="akari"] .akari-btn:hover:not(:disabled) {
+  background: rgb(var(--cream-rgb) / 0.12);
+}
+html[data-home-layout="akari"] .akari-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+html[data-home-layout="akari"] .akari-btn-main {
+  color: rgb(var(--ink-rgb));
+  background: rgb(var(--accent-rgb));
+  border-color: rgb(var(--accent-rgb));
+}
+html[data-home-layout="akari"] .akari-btn-main:hover:not(:disabled) {
+  background: rgb(var(--accent-rgb) / 0.88);
+}
+html[data-home-layout="akari"] .akari-btn-quiet {
+  background: transparent;
+  border-color: transparent;
+  font-weight: 500;
+  color: rgb(var(--cream-rgb) / 0.62);
+}
+html[data-home-layout="akari"] .akari-btn-small {
+  min-width: 4.5rem;
+  padding: 0.375rem 0.875rem;
+}
+html[data-home-layout="akari"] .akari-btn-wide {
+  width: 100%;
+}
+html[data-home-layout="akari"] .akari-btn:focus-visible,
+html[data-home-layout="akari"] .akari-link:focus-visible,
+html[data-home-layout="akari"] .akari-plan-row:focus-within {
+  outline: 2px solid rgb(var(--forest-dew-rgb));
+  outline-offset: 2px;
+}
+
+/* --- 灯りの下書き --- */
+html[data-home-layout="akari"] .akari-tray {
+  padding: 1rem 1.125rem 1.125rem;
+  border: 1px solid rgb(var(--akari-lamp-rgb) / 0.42);
+  background-image: radial-gradient(120% 70% at 100% 0%, rgb(var(--akari-lamp-rgb) / 0.1), transparent 60%);
+}
+html[data-home-layout="akari"] .akari-tray-head {
+  color: rgb(var(--akari-lamp-rgb));
+}
+html[data-home-layout="akari"] .akari-tray-sub {
+  font-weight: 500;
+  color: rgb(var(--cream-rgb) / 0.6);
+}
+html[data-home-layout="akari"] .akari-draft-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+html[data-home-layout="akari"] .akari-draft {
+  padding: 0.875rem 0.875rem 0.75rem;
+  border-radius: 0.875rem;
+  background: rgb(var(--ink-rgb) / 0.45);
+  border-left: 3px solid rgb(var(--akari-lamp-rgb) / 0.8);
+}
+html[data-home-layout="akari"] .akari-draft[aria-busy="true"] {
+  opacity: 0.6;
+}
+html[data-home-layout="akari"] .akari-draft-head {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+}
+html[data-home-layout="akari"] .akari-kind-icon {
+  flex: none;
+  margin-top: 0.2rem;
+  color: rgb(var(--akari-lamp-rgb));
+}
+html[data-home-layout="akari"] .akari-draft-text {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: rgb(var(--cream-rgb) / 0.9);
+  overflow-wrap: anywhere;
+}
+html[data-home-layout="akari"] .akari-em {
+  color: rgb(var(--cream-rgb));
+}
+html[data-home-layout="akari"] .akari-reason {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  color: rgb(var(--cream-rgb) / 0.55);
+}
+html[data-home-layout="akari"] .akari-plan-list {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+html[data-home-layout="akari"] .akari-plan-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.625rem;
+  cursor: pointer;
+}
+html[data-home-layout="akari"] .akari-plan-row:hover {
+  background: rgb(var(--cream-rgb) / 0.05);
+}
+html[data-home-layout="akari"] .akari-plan-row input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  accent-color: rgb(var(--akari-lamp-rgb));
+}
+html[data-home-layout="akari"] .akari-plan-title {
+  display: block;
+  font-size: 0.9375rem;
+  color: rgb(var(--cream-rgb) / 0.92);
+  overflow-wrap: anywhere;
+}
+html[data-home-layout="akari"] .akari-plan-meta {
+  display: block;
+  font-size: 0.75rem;
+  color: rgb(var(--cream-rgb) / 0.55);
+}
+html[data-home-layout="akari"] .akari-tray-empty {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.25rem 0;
+  font-size: 0.875rem;
+  color: rgb(var(--cream-rgb) / 0.65);
+}
+html[data-home-layout="akari"] .akari-lantern {
+  flex: none;
+  color: rgb(var(--akari-lamp-rgb));
+}
+html[data-home-layout="akari"] .akari-lantern-glow {
+  fill: rgb(var(--akari-lamp-rgb) / 0.14);
+}
+html[data-home-layout="akari"] .akari-lantern-body {
+  fill: rgb(var(--forest-bark-rgb));
+  stroke: rgb(var(--akari-lamp-rgb) / 0.8);
+  stroke-width: 1.4;
+}
+html[data-home-layout="akari"] .akari-lantern-light {
+  fill: rgb(var(--akari-lamp-rgb) / 0.85);
+  animation: akari-flicker 4.5s ease-in-out infinite;
+}
+@keyframes akari-flicker {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  45% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.78;
+  }
+}
+
+/* --- つぎ --- */
+html[data-home-layout="akari"] .akari-next {
+  padding: 1rem 1.125rem;
+}
+html[data-home-layout="akari"] .akari-next-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+html[data-home-layout="akari"] .akari-next-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 52px;
+  padding: 0.375rem 0;
+  border-top: 1px solid rgb(var(--cream-rgb) / 0.08);
+}
+html[data-home-layout="akari"] .akari-next-row:first-child {
+  border-top: 0;
+}
+html[data-home-layout="akari"] .akari-next-name {
+  display: block;
+  font-size: 0.9375rem;
+  color: rgb(var(--cream-rgb) / 0.92);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-home-layout="akari"] .akari-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: rgb(var(--accent-rgb));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* --- ほかの表示(今の森の表示を畳んで置く) --- */
+html[data-home-layout="akari"] .akari-fold {
+  margin-top: 1.25rem;
+  scroll-margin-top: 1rem;
+}
+html[data-home-layout="akari"] .akari-fold-head {
+  width: 100%;
+  min-height: 44px;
+}
+html[data-home-layout="akari"] .akari-fold-body {
+  margin-top: 1rem;
+}
+
+/* --- 完了の判子(大きなカードの代わり) --- */
+html[data-home-layout="akari"] .akari-stamp {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+}
+html[data-home-layout="akari"] .akari-stamp-seal {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  border: 2px solid rgb(var(--forest-rust-rgb));
+  color: rgb(var(--forest-rust-rgb));
+  font-family: serif;
+  font-size: 1.125rem;
+  font-weight: 700;
+  transform: rotate(-12deg);
+  animation: akari-stamp-in 260ms ease-out;
+}
+html[data-home-layout="akari"] .akari-stamp-undo {
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgb(var(--cream-rgb) / 0.9);
+  border: 1px solid rgb(var(--cream-rgb) / 0.25);
+}
+html[data-home-layout="akari"] .akari-stamp-close {
+  min-width: 44px;
+  min-height: 44px;
+  color: rgb(var(--cream-rgb) / 0.45);
+}
+@keyframes akari-stamp-in {
+  from {
+    transform: rotate(-12deg) scale(1.6);
+    opacity: 0;
+  }
+}
+
+/* 動きを減らす設定: 灯りの揺らぎ・判子の押し込みは止める */
+@media (prefers-reduced-motion: reduce) {
+  html[data-home-layout="akari"] .akari-lantern-light,
+  html[data-home-layout="akari"] .akari-stamp-seal {
+    animation: none;
+  }
+  html[data-home-layout="akari"] .akari-btn {
+    transition: none;
+  }
+}
+/* ══ ここまで: 灯りの書記 ══ */
+
+/* 灯りの書記: 1画面目は「いま・下書き・つぎ」に絞る。朝の時点では誤解を招きやすい曜日平均との比較は出さない */
+html[data-home-layout="akari"] .today-weekday-compare {
+  display: none;
+}

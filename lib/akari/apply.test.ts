@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "../db";
 import type { DailyTask, TodoTask } from "../types";
 import { acceptForgotStop, acceptGap, acceptPlan, undoAkari } from "./apply";
+import { subscribeCompletionPopup } from "../completionPopup";
+import { isCompletionQuiet } from "./quiet";
 import type { GapDraft } from "./types";
 
 const TODAY = "2026-12-15";
@@ -49,6 +51,15 @@ describe("空白の確定", () => {
     expect(r.ok).toBe(false);
   });
 
+  it("本日の作業を通らずに足した実績がその時間にあれば断る(二重に数えない)", async () => {
+    const s = at("10:05");
+    const e = at("10:20");
+    await db.records.add({ id: "m", date: TODAY, category: "営業", name: "手入力", seconds: (e - s) / 1000, startedAt: s, endedAt: e, excludedFromStats: false, segments: [{ start: s, end: e }] });
+    const r = await acceptGap({ kind: "gap", id: "gap:x", start: at("10:00"), end: at("10:30") }, { category: "営業", name: "受注入力" });
+    expect(r.ok).toBe(false);
+    expect(await db.dailyTasks.count()).toBe(0);
+  });
+
   it("確定の後に変わった行があれば、元に戻さない", async () => {
     const r = await acceptGap({ kind: "gap", id: "gap:x", start: at("10:00"), end: at("10:30") }, { category: "営業", name: "受注入力" });
     const t = (await db.dailyTasks.toArray())[0];
@@ -81,6 +92,14 @@ describe("仮計測の確定", () => {
     expect(p).toMatchObject({ isProvisional: true, status: "running", segments: [{ start: at("09:30") }] });
     const rec = (await db.records.toArray())[0];
     expect([rec.name, rec.seconds]).toEqual(["電話対応", 1800]);
+  });
+
+  it("案を作った後に仮計測の前の方が割り当てられていたら(始まりが変わっていたら)断る", async () => {
+    await db.dailyTasks.add(task("p", { isProvisional: true, status: "paused", segments: [{ start: at("09:15"), end: at("09:30") }], accumulatedMs: 15 * 60_000 }));
+    const r = await acceptGap({ kind: "gap", id: "gap:p", start: at("09:00"), end: at("09:30"), provisionalTaskId: "p" }, { category: "営業", name: "電話対応" });
+    expect(r).toMatchObject({ ok: false });
+    expect(await db.records.count()).toBe(0);
+    expect((await db.dailyTasks.get("p"))?.segments).toEqual([{ start: at("09:15"), end: at("09:30") }]);
   });
 
   it("仮計測がもう無ければ断る", async () => {
@@ -133,5 +152,22 @@ describe("段取りの確定", () => {
   it("どれも入れられなければ ok: false", async () => {
     const r = await acceptPlan([{ todoId: "nope", title: "", category: "", reason: "" }], TODAY);
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("確定の時の完了の知らせ", () => {
+  it("止め忘れ・空白の確定では、完了の知らせが確定の最中に届く(画面はそれを出さない)。確定の後は静かでない", async () => {
+    const seen: boolean[] = [];
+    const off = subscribeCompletionPopup(() => seen.push(isCompletionQuiet()));
+    try {
+      await db.dailyTasks.add(task("r", { status: "running", segments: [{ start: at("09:00") }], startedAt: at("09:00") }));
+      expect((await acceptForgotStop({ kind: "forgotStop", id: "f", taskId: "r", taskLabel: "", endAt: at("09:40"), reason: "" })).ok).toBe(true);
+      expect((await acceptGap({ kind: "gap", id: "g", start: at("10:00"), end: at("10:30") }, { category: "営業", name: "受注入力" })).ok).toBe(true);
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.every(Boolean)).toBe(true);
+      expect(isCompletionQuiet()).toBe(false);
+    } finally {
+      off();
+    }
   });
 });

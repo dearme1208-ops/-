@@ -11,6 +11,7 @@ import { cardOverrunClass, emphasisTextClass, useVisualMode } from "@/lib/theme"
 import type { TodoTask } from "@/lib/types";
 import Modal from "@/components/ui/Modal";
 import { useToday } from "@/lib/useToday";
+import { useAkariLayout } from "@/components/akari/useAkariLayout";
 
 // Todoの期日が近づいている・過ぎている未完了タスクを、タブに関わらずアプリを開いた際に
 // ポップアップで知らせる。「期限切れ」タブのような常設一覧と違い、こちらは見落とし防止の
@@ -27,6 +28,16 @@ export default function TodoReminderModal({ onViewDetail }: { onViewDetail: (tas
   const [dismissedAll, setDismissedAll] = useState(false);
   const [notifiedOnce, setNotifiedOnce] = useState(false);
   const { themedMode, wordingThemedMode } = useVisualMode();
+  // 灯りの書記(森の新しい形)では、起動時のこの窓は出さず、朝の段取りの下書き(灯りの下書き)に任せる。
+  // 並べ方の設定を読み終えるまでは、どちらか分からないので開かない
+  // 開いた時(並べ方を読み終えた最初の時点)の並べ方で決める。使っている途中に「今の森」へ切り替えても、
+  // 起動時の窓が後から突然開かないように、その場では出さない
+  const { akari, loaded: layoutLoaded } = useAkariLayout();
+  const [akariAtLaunch, setAkariAtLaunch] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (layoutLoaded && akariAtLaunch === null) setAkariAtLaunch(akari);
+  }, [layoutLoaded, akari, akariAtLaunch]);
+  const suppressed = akariAtLaunch !== false || akari;
 
   const subtasksByParent = useMemo(() => {
     const map = new Map<string, TodoTask[]>();
@@ -49,14 +60,14 @@ export default function TodoReminderModal({ onViewDetail }: { onViewDetail: (tas
   }, [allTasks, subtasksByParent, reminderEnabled, daysBefore, today, acknowledgedIds]);
 
   useEffect(() => {
-    if (dueSoonTasks.length === 0 || notifiedOnce) return;
+    if (dueSoonTasks.length === 0 || notifiedOnce || suppressed) return;
     notify(
       "Todoの期日が近づいています",
       `${dueSoonTasks.length}件のタスクが期日間近・超過です`,
       "todo-reminder"
     );
     setNotifiedOnce(true);
-  }, [dueSoonTasks.length, notifiedOnce]);
+  }, [dueSoonTasks.length, notifiedOnce, suppressed]);
 
   function acknowledge(id: string) {
     setAcknowledgedIds((prev) => new Set(prev).add(id));
@@ -67,7 +78,7 @@ export default function TodoReminderModal({ onViewDetail }: { onViewDetail: (tas
     onViewDetail(task.id);
   }
 
-  if (!reminderEnabled || dueSoonTasks.length === 0 || dismissedAll) return null;
+  if (!reminderEnabled || dueSoonTasks.length === 0 || dismissedAll || suppressed) return null;
 
   const title =
     wordingThemedMode === "va11halla"

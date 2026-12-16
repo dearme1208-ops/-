@@ -206,7 +206,7 @@ export default function TodayToolbar(props: TodayToolbarProps) {
           })()}
         {!isPast && todayTotalSeconds > 0 && sameWeekdayAvg && sameWeekdayAvg.dayCount >= 2 && (
           <span
-            className="chip num"
+            className="chip num today-weekday-compare"
             data-size="lg"
             title={`過去の${sameWeekdayAvg.label}曜日${sameWeekdayAvg.dayCount}日分の平均との比較`}
           >
