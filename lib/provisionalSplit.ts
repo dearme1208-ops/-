@@ -494,3 +494,82 @@ export async function undoDoneTaskEdit(u: DoneTaskEditUndo): Promise<boolean> {
   }
   return ok;
 }
+
+// ---- 仮計測の割り当て(本日の作業の「仮計測を割り当てる」と同じ処理を、画面の外からも使えるように) ----
+
+/** 仮計測の時間の割り当て先(components/sections/ProvisionalTaskCard.tsx の ProvisionalTarget と同じ形) */
+export type ProvisionalPartTarget =
+  | { kind: "existing"; taskId: string }
+  | { kind: "new"; category: string; name: string; estimatedSeconds: number; masterTaskId?: string; hasPlan: boolean; isTrouble?: boolean };
+
+/**
+ * 仮計測の一部(閉じた区間)を、割り当て先の作業の時間として記録する(TodaySection の recordProvisionalPart と同じ)。
+ *  - 未着手・一時停止中・計測中の作業: その作業に区間を足す(未着手・一時停止中なら一時停止にする)
+ *  - 完了した作業・新しい作業: その作業として完了の記録を1つ作る(同じ日・同じ帰属先の実績に合算される)
+ */
+export async function recordProvisionalPart(date: string, target: ProvisionalPartTarget, segs: TimeSegment[]): Promise<void> {
+  if (segs.length === 0) return;
+  const spanMs = closedSegmentsMs(segs);
+  const first = segs[0].start;
+  const last = segs[segs.length - 1].end!;
+  const src = target.kind === "existing" ? await db.dailyTasks.get(target.taskId) : undefined;
+  if (target.kind === "existing") {
+    if (!src) return;
+    if (src.status === "pending" || src.status === "paused" || src.status === "running") {
+      await db.dailyTasks.update(src.id, {
+        segments: appendSegmentsKeepingRecorded(src, segs),
+        accumulatedMs: src.accumulatedMs + spanMs,
+        status: src.status === "running" ? "running" : "paused",
+        startedAt: Math.min(src.startedAt ?? first, first),
+        stoppedAt: Math.max(src.stoppedAt ?? last, last),
+      });
+      return;
+    }
+  }
+  const category = src ? src.category : (target as Extract<ProvisionalPartTarget, { kind: "new" }>).category;
+  const name = src ? src.name : (target as Extract<ProvisionalPartTarget, { kind: "new" }>).name;
+  const masterTaskId =
+    target.kind === "existing" ? src!.masterTaskId : (target.masterTaskId ?? (await findOrCreateMasterTask(category, name, target.estimatedSeconds)).id);
+  const part: DailyTask = {
+    id: uid(),
+    date,
+    order: await db.dailyTasks.where("date").equals(date).count(),
+    masterTaskId,
+    category,
+    name,
+    estimatedSeconds: target.kind === "existing" ? src!.estimatedSeconds : target.hasPlan ? target.estimatedSeconds : 0,
+    hasPlan: target.kind === "existing" ? src!.hasPlan : target.hasPlan,
+    // 計測中として置くと、完了にするまでの一瞬に自動の処理が反応するため、閉じた区間の一時停止で置いてから完了にする
+    status: "paused",
+    segments: segs,
+    accumulatedMs: spanMs,
+    startedAt: first,
+    stoppedAt: last,
+    isSpontaneous: true,
+    ...(src ? dailyTaskLinksOf(src) : {}),
+    ...(target.kind === "new" && target.isTrouble ? { isTrouble: true } : {}),
+  };
+  await db.dailyTasks.add(part);
+  await finishDailyTask(part, { segments: segs, startedAt: first, endAtMs: last });
+}
+
+/**
+ * 仮計測のうち upTo までを、割り当て先の作業の時間として記録する。
+ * upTo より後の分(計測中の区間を含む)は仮計測のまま残す(TodaySection の「区切って前半だけ割り当て、後半は未割り当てのまま」)。
+ * 残りが無ければ仮計測を消す(TodaySection の「記録する」)。仮計測が見つからなければ false
+ */
+export async function recordProvisionalUpTo(provisionalId: string, upTo: number, target: ProvisionalPartTarget): Promise<boolean> {
+  const p = await db.dailyTasks.get(provisionalId);
+  if (!p || !p.isProvisional || p.status === "done") return false;
+  const { before, after } = splitSegmentsAt(p.segments, upTo);
+  const rest = after.filter((s) => s.end === undefined || s.end > s.start);
+  if (before.length === 0) return false;
+  if (rest.length === 0) {
+    await db.dailyTasks.delete(p.id);
+  } else {
+    // 先に仮計測の側を後半だけにしてから前半を記録する(前半の記録中に、仮計測が前半も含んだまま見えないように)
+    await db.dailyTasks.update(p.id, { segments: rest, startedAt: rest[0].start, accumulatedMs: closedSegmentsMs(rest) });
+  }
+  await recordProvisionalPart(p.date, target, before);
+  return true;
+}
