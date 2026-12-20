@@ -77,6 +77,7 @@ const NatsuyasumiPanels = dynamic(() => ModeExtras().then((m) => m.NatsuyasumiPa
 const ZenPanels = dynamic(() => ModeExtras().then((m) => m.ZenPanels), { ssr: false });
 const LibraryCounterPanel = dynamic(() => ModeExtras().then((m) => m.LibraryCounterPanel), { ssr: false });
 const HubTimelineStrip = dynamic(() => ModeExtras().then((m) => m.HubTimelineStrip), { ssr: false });
+const TodoFocusPanel = dynamic(() => import("@/components/modes/TodoFocusPanel"), { ssr: false });
 const QuickStampDock = dynamic(() => import("@/components/QuickStampDock"), { ssr: false });
 const UnifiedBoardSection = dynamic(() => import("@/components/sections/UnifiedBoardSection"), { ssr: false });
 const OriginSheetSection = dynamic(() => import("@/components/sections/OriginSheetSection"), { ssr: false });
@@ -166,7 +167,7 @@ export default function HomePage() {
   const useMainMenu = menuSkinFor(mode) !== null && mainMenuStr === "true";
   const showMenu = useMainMenu && menuOpen;
   // 本日の作業(TodaySection)をそのまま使うモード。それ以外のモードは本日の作業を独自の画面に差し替える
-  const todaySectionShown = !showMenu && active === "today" && ["off", "va11halla", "persona5", "home"].includes(mode);
+  const todaySectionShown = !showMenu && active === "today" && ["off", "va11halla", "persona5", "home", "todo"].includes(mode);
   // 本日の作業には下部タブの左に打刻ボタンがある。本日の作業を独自の画面に差し替えるモードでは、
   // その「今日」の画面の右下に出す(他のタブでは一覧の操作ボタンに重なるので出さない)
   const showStampDock = !showMenu && active === "today" && !todaySectionShown;
@@ -332,6 +333,16 @@ export default function HomePage() {
           開始され、記録の時刻がずれていた) */}
       {/* 隠している間は裏で動かし続けるので作り直さない。見せるときにクラスを付け直してふわっと出す */}
       <div hidden={!todaySectionShown} className={todaySectionShown ? "tab-enter" : undefined}>
+        {todaySectionShown && mode === "todo" && (
+          <SectionBoundary label="ToDoの期日">
+            <TodoFocusPanel
+              onOpenTodoDetail={(taskId) => {
+                setPendingTodoDetailId(taskId);
+                setActive("todo");
+              }}
+            />
+          </SectionBoundary>
+        )}
         <SectionBoundary label="本日の作業">
         <TodaySection
           background={!todaySectionShown}

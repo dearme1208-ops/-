@@ -171,6 +171,7 @@ const STAGES_BY_MODE: Record<ThemedMode, GrowthStage[]> = {
   hayarigami: HAYARIGAMI_STAGES,
   mountain: MOUNTAIN_STAGES,
   home: DEFAULT_STAGES,
+  todo: DEFAULT_STAGES,
 };
 
 // 6段階(0h/1h/2h/4h/6h/8h以上)。所要時間の感覚に合わせた区切り

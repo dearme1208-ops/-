@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useSetting } from "@/lib/settings";
 import { writeBootSnapshot } from "@/lib/boot";
+import { DEFAULT_TODO_ACCENT_RGB, TODO_ACCENT_KEY, todoPaletteFor } from "@/lib/todoModeTheme";
 import { DEFAULT_ACCENT_RGB, DEFAULT_CUSTOM_CREAM_RGB, DEFAULT_CUSTOM_INK_RGB, DEFAULT_CUSTOM_PANEL_RGB } from "@/lib/theme";
 
 // 設定されたアクセントカラーをCSS変数として<html>に反映する。
@@ -33,8 +34,23 @@ export default function ThemeInit() {
   const [customCreamRgb] = useSetting("theme.custom.creamRgb", DEFAULT_CUSTOM_CREAM_RGB);
   const [customPanelRgb] = useSetting("theme.custom.panelRgb", DEFAULT_CUSTOM_PANEL_RGB);
 
+  const [todoAccentRgb] = useSetting(TODO_ACCENT_KEY, DEFAULT_TODO_ACCENT_RGB);
+  // ToDoモード: 選んだ1色から、背景・パネル・文字・アクセントを作ってインラインで当てる
+  const todoPalette = visualMode === "todo" ? todoPaletteFor(todoAccentRgb) : null;
+
   useEffect(() => {
     const root = document.documentElement.style;
+    if (todoPalette) {
+      root.setProperty("--accent-rgb", todoPalette.accent);
+      const alert = alertRgbFor(todoPalette.accent);
+      if (alert) root.setProperty("--alert-rgb", alert);
+      else root.removeProperty("--alert-rgb");
+      root.setProperty("--ink-rgb", todoPalette.ink);
+      root.setProperty("--cream-rgb", todoPalette.cream);
+      root.setProperty("--panel-rgb", todoPalette.panel);
+      writeBootSnapshot({ accentRgb: todoPalette.accent, inkRgb: todoPalette.ink, creamRgb: todoPalette.cream, panelRgb: todoPalette.panel });
+      return;
+    }
     if (visualMode === "off" || visualMode === "custom") {
       root.setProperty("--accent-rgb", accentRgb);
       // 緑・青など赤橙系でないアクセントを選んだ場合、警告(期限切れ・超過)まで同じ色になって
@@ -48,10 +64,11 @@ export default function ThemeInit() {
       root.removeProperty("--alert-rgb");
       writeBootSnapshot({ accentRgb: "" });
     }
-  }, [accentRgb, visualMode]);
+  }, [accentRgb, visualMode, todoPalette?.accent, todoPalette?.ink, todoPalette?.cream, todoPalette?.panel]);
 
   useEffect(() => {
     const root = document.documentElement.style;
+    if (visualMode === "todo") return; // 上の効果で当てている
     if (visualMode === "custom") {
       root.setProperty("--ink-rgb", customInkRgb);
       root.setProperty("--cream-rgb", customCreamRgb);

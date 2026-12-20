@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useSetting } from "@/lib/settings";
+import { DEFAULT_TODO_ACCENT_RGB, TODO_ACCENT_KEY, TODO_ACCENT_PRESETS } from "@/lib/todoModeTheme";
 import { HOME_LAYOUT_KEY } from "@/lib/akari/types";
 import {
   DEFAULT_CUSTOM_CREAM_RGB,
@@ -22,6 +23,7 @@ export default function AppearanceSection() {
   const [customInkRgb, setCustomInkRgb] = useSetting("theme.custom.inkRgb", DEFAULT_CUSTOM_INK_RGB);
   const [customCreamRgb, setCustomCreamRgb] = useSetting("theme.custom.creamRgb", DEFAULT_CUSTOM_CREAM_RGB);
   const [customPanelRgb, setCustomPanelRgb] = useSetting("theme.custom.panelRgb", DEFAULT_CUSTOM_PANEL_RGB);
+  const [todoAccentRgb, setTodoAccentRgb] = useSetting(TODO_ACCENT_KEY, DEFAULT_TODO_ACCENT_RGB);
   const [applyWordingStr, setApplyWordingStr] = useSetting("theme.applyWording", "true");
   const applyWording = applyWordingStr !== "false";
 
@@ -125,6 +127,12 @@ export default function AppearanceSection() {
             onClick={() => setVisualMode("home")}
           >
             🌲 森モード
+          </button>
+          <button
+            className={visualMode === "todo" ? "btn-pill text-xs" : "btn-pill-outline text-xs"}
+            onClick={() => setVisualMode("todo")}
+          >
+            🔷 ToDoモード
           </button>
           <button
             className={visualMode === "custom" ? "btn-pill text-xs" : "btn-pill-outline text-xs"}
@@ -251,6 +259,36 @@ export default function AppearanceSection() {
           <p className="text-xs text-cream/50">
             「ToDo」タブと「案件」タブにも同じ演出が及びます。ToDoの各項目にはその場で生成した現場写真（放置日数や期限切れの度合いに応じて、荒れ具合が変わります）と、原作の「F.O.A.F.データベース」を模した通し番号（並び替えても同じ項目には同じ番号が付きます）が付きます。案件には表紙写真に加えて、段階（マイルストーン）の並びを原作の「分岐ツリー」に見立てた図が表示され、済んだ段階・現在地・延滞中の段階が線と印の色でひと目でわかります。
           </p>
+        )}
+        {visualMode === "todo" && (
+          <div className="space-y-2" data-testid="todo-mode-colors">
+            <p className="text-xs text-cream/50">
+              青を基調にした暗い配色で、「本日の作業」の先頭にToDoの期日（超過・本日・7日以内）を日数の札つきで並べ、そこからひと押しで今日の予定に入れられます。下の色を選ぶと、背景・パネル・文字がその色相に合わせて変わります。
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {TODO_ACCENT_PRESETS.map((p) => (
+                <button
+                  key={p.key}
+                  className={todoAccentRgb === p.rgb ? "btn-pill text-xs" : "btn-pill-outline text-xs"}
+                  aria-pressed={todoAccentRgb === p.rgb}
+                  onClick={() => setTodoAccentRgb(p.rgb)}
+                >
+                  <span className="mr-1 inline-block h-3 w-3 rounded-full align-middle" style={{ background: `rgb(${p.rgb})` }} aria-hidden="true" />
+                  {p.label}
+                </button>
+              ))}
+              <label className="flex items-center gap-1.5 text-xs text-cream/70">
+                好きな色
+                <input
+                  type="color"
+                  value={rgbSpaceToHex(todoAccentRgb)}
+                  onChange={(e) => setTodoAccentRgb(hexToRgbSpace(e.target.value))}
+                  aria-label="ToDoモードの色を自由に選ぶ"
+                  className="h-8 w-10 rounded border border-cream/20 bg-ink"
+                />
+              </label>
+            </div>
+          </div>
         )}
         {visualMode === "mountain" && (
           <p className="text-xs text-cream/50">

@@ -60,7 +60,8 @@ export type VisualMode =
   | "hayarigami"
   | "mountain"
   | "origin"
-  | "home";
+  | "home"
+  | "todo";
 export type ThemedMode =
   | "lobotomy"
   | "va11halla"
@@ -76,7 +77,8 @@ export type ThemedMode =
   | "hayarigami"
   | "mountain"
   | "origin"
-  | "home";
+  | "home"
+  | "todo";
 
 const THEMED_MODES: ThemedMode[] = [
   "lobotomy",
@@ -94,6 +96,7 @@ const THEMED_MODES: ThemedMode[] = [
   "mountain",
   "origin",
   "home",
+  "todo",
 ];
 
 /** 保存されている文字列を、実在する演出テーマへ正規化する */
@@ -118,6 +121,7 @@ export function useVisualMode(): {
   mountainMode: boolean;
   originMode: boolean;
   homeMode: boolean;
+  todoMode: boolean;
   themedMode: ThemedMode | null;
   // 色・形・アニメーションは常にthemedMode通りに適用される一方、
   // アプリ名・タブ名・バッジ文言・メッセージ等の「文言」だけは
@@ -148,6 +152,7 @@ export function useVisualMode(): {
     mountainMode: mode === "mountain",
     originMode: mode === "origin",
     homeMode: mode === "home",
+    todoMode: mode === "todo",
     themedMode,
     wordingEnabled,
     wordingMode: wordingEnabled ? mode : "off",
@@ -405,6 +410,7 @@ const RISK_TIERS_BY_MODE: Record<ThemedMode, readonly { threshold: number; name:
   mountain: RISK_TIERS_MOUNTAIN,
   origin: RISK_TIERS_ORIGIN,
   home: RISK_TIERS_HOME,
+  todo: RISK_TIERS_ORIGIN,
 };
 
 export function getRiskTier(ratio: number, mode: ThemedMode): RiskTier {
@@ -487,6 +493,7 @@ const CARD_RUNNING_CLASS: Record<ThemedMode, string> = {
   mountain: "card-running-mtn",
   origin: "card-running-claude",
   home: "card-running-forest",
+  todo: "",
 };
 export function cardRunningClass(mode: ThemedMode): string {
   return CARD_RUNNING_CLASS[mode];
@@ -508,6 +515,7 @@ const CARD_OVERRUN_CLASS: Record<ThemedMode, string> = {
   mountain: "card-overrun-mtn",
   origin: "card-overrun-claude",
   home: "card-overrun-forest",
+  todo: "",
 };
 export function cardOverrunClass(mode: ThemedMode): string {
   return CARD_OVERRUN_CLASS[mode];
@@ -529,6 +537,7 @@ const HAZARD_BAR_CLASS: Record<ThemedMode, string> = {
   mountain: "hazard-bar-mtn",
   origin: "hazard-bar-claude",
   home: "hazard-bar-forest",
+  todo: "",
 };
 export function hazardBarClass(mode: ThemedMode): string {
   return HAZARD_BAR_CLASS[mode];
@@ -551,6 +560,7 @@ const GANTT_OVERRUN_CLASS: Record<ThemedMode, string> = {
   origin: "gantt-bar-overrun-claude",
   // 森は縞の動きを止め、落ち着いた警告色の帯にする(地の bg-alert は呼び出し側で外す)
   home: "bg-alert/80 ring-1 ring-alert/40",
+  todo: "bg-alert/80 ring-1 ring-alert/40",
 };
 export function ganttOverrunClass(mode: ThemedMode): string {
   return GANTT_OVERRUN_CLASS[mode];
@@ -638,6 +648,7 @@ export const APP_TITLE_BY_MODE: Record<ThemedMode, string> = {
   mountain: "登攀記録",
   origin: "工程表.xlsm",
   home: "森のログ",
+  todo: "工程表",
 };
 
 export function appTitle(mode: VisualMode): string {
@@ -1033,6 +1044,8 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     appearance: "植生を選ぶ",
     settings: "手入れ道具",
   },
+  // ToDoモードは呼び名を変えない(tabLabelは空のとき通常の名前に戻る)
+  todo: {} as Record<TabKey, string>,
 };
 
 export function tabLabel(key: string, mode: VisualMode, fallback: string): string {
