@@ -286,6 +286,10 @@ export default function MasterSection() {
       .sort((a, b) => b.seconds - a.seconds);
   }, [tasks, records, clients, categoryRates, defaultHourlyRate]);
 
+  async function toggleCarryOver(t: MasterTask) {
+    await db.masterTasks.update(t.id, { carryOver: !t.carryOver });
+  }
+
   async function toggleFavorite(t: MasterTask) {
     await db.masterTasks.update(t.id, { isFavorite: !t.isFavorite });
   }
@@ -833,6 +837,15 @@ export default function MasterSection() {
                     <div className="flex flex-col items-center gap-1.5 pt-0.5">
                       <button onClick={() => toggleFavorite(t)} aria-label="お気に入り">
                         <Icon emoji={t.isFavorite ? "★" : "☆"} filled={!!t.isFavorite} />
+                      </button>
+                      <button
+                        onClick={() => toggleCarryOver(t)}
+                        aria-label="持ち越し"
+                        aria-pressed={!!t.carryOver}
+                        title="🌟持ち越し: 追加するたびに🌟が付き、その日に終わらなければ翌日にも入ります"
+                        className={t.carryOver ? "" : "opacity-35"}
+                      >
+                        <Icon emoji="🌟" filled={!!t.carryOver} />
                       </button>
                       {/* 森では見た目を描き替えたチェックボックスに大きさが無く「・」に潰れていたので、大きさを明示する */}
                       <input

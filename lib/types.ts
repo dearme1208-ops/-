@@ -23,6 +23,8 @@ export interface MasterTask {
   quickSlot?: number; // 1〜4。ホーム画面ショートカット(?quickstart=N)から開始/終了できる枠に割り当て済みの場合に設定
   clientId?: string; // この作業がどの取引先向けかの括り（任意）。案件のclientIdと同じ取引先マスタ(db.clients)を共有する。
   // 設定すると、この作業マスタに紐づく実績(WorkRecord.masterTaskId経由)を取引先ごとに集計できる
+  carryOver?: boolean; // 「持ち越し(🌟)」。trueの作業は、追加・テンプレート生成のたびに今日の作業へ🌟付きで入り、
+  // その日のうちに完了しなければ翌日にも自動で入る(lib/carryOver.ts)。お気に入り(isFavorite)とは別の印
   excludedFromHome?: boolean; // 森モード「茂みへ隠す」タブでの除外指定。trueの場合、森モード中は
   // この作業マスタに紐づく実績(WorkRecord.masterTaskId経由)が主要な集計画面から除外される
 }
@@ -118,6 +120,7 @@ export interface DailyTask {
   autoStartDisabled?: boolean; // true の場合、scheduledTimeになっても自動開始せず時刻の目安表示のみにする
   timeboxEnd?: string; // HH:MM。タイムボックス(時間割)の枠の終わり。枠の始まりはscheduledTime(lib/timebox.ts)
   timeboxEndHandled?: boolean; // 枠の終わりの「時間です」をすでに出したか（二重発火防止。延長すると戻す）
+  carryOver?: boolean; // 🌟持ち越し。その日に完了しないと翌日の作業にも自動で入る(lib/carryOver.ts)
   hasPlan?: boolean; // false の場合、この作業インスタンスには「予定」を設定しない（目安のestimatedSecondsは0扱い）。
   // 未設定/trueは従来通り予定ありとして扱う（テンプレート・予定インポート・クイックスタート等は常に予定あり）
   secondaryProjectIds?: string[]; // 兼務・並行作業などで、主案件(projectId)以外にも時間を按分したい場合の

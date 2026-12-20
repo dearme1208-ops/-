@@ -73,7 +73,7 @@ const EMOJI: Record<string, IconName> = {
   "🧭": "compass", "🗓": "calendar", "📅": "calendar", "⏱": "timer", "🌙": "moon", "🕘": "history",
   "📋": "clipboard", "▶": "play", "⏸": "pause", "✅": "check", "✓": "check", "🗂": "board",
   "📍": "pin", "📌": "pin", "🏔": "mountain", "⛰": "mountain", "⏳": "hourglass", "☀": "sun",
-  "★": "star", "☆": "star", "⭐": "star", "🏷": "tag", "📁": "folder", "📓": "journal", "📝": "journal",
+  "★": "star", "☆": "star", "⭐": "star", "🌟": "star", "🏷": "tag", "📁": "folder", "📓": "journal", "📝": "journal",
   "🧰": "toolbox", "⏰": "clock", "🕰": "clock", "🌿": "leaf", "🍃": "leaf", "🔥": "flame",
   "⚠": "warning", "🌱": "sprout", "📊": "chart", "⚙": "sliders", "🎲": "dice",
   "🤖": "robot", "📂": "folderOpen", "☑": "checkbox", "🗄": "archive", "📐": "ruler", "😴": "zzz",

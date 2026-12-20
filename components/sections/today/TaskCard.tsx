@@ -488,6 +488,11 @@ function TaskCard({ task, ctx }: { task: DailyTask; ctx: TaskCardContext }) {
             >
               {task.name}
             </span>
+            {task.carryOver && (
+              <span title="🌟持ち越し: 今日中に終わらなければ明日にも入ります" aria-label="持ち越し" data-testid="carryover-mark">
+                <Icon emoji="🌟" filled />
+              </span>
+            )}
             {topRank !== undefined && (
               <span className="chip" data-tone="caution">
                 {RANK_MEDALS[topRank]} 集計ランキング{topRank + 1}位

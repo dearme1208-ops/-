@@ -188,6 +188,8 @@ export default function AddTaskDialog({
   // （目安に近い「予測」はマスタの平均値から別途ガントチャートに自動表示される）。
   // 「かかる時間の見込みを入れる」をチェックした場合のみ、この作業に見込みを設定する
   const [setPlan, setSetPlan] = useState(false);
+  // 🌟持ち越し。未操作(null)の間は、選んだ作業マスタの設定に従う。その日に終わらなければ翌日にも入る
+  const [carryOverChoice, setCarryOverChoice] = useState<boolean | null>(null);
 
   // お気に入りはメニュー型でしか使わないので、それ以外のときは引きに行かない
   const favoritesRaw = useLiveQuery<MasterTask[]>(
@@ -261,7 +263,8 @@ export default function AddTaskDialog({
     estimatedSeconds: number,
     masterTaskId: string | undefined,
     startAt: number | undefined,
-    hasPlan: boolean
+    hasPlan: boolean,
+    masterCarryOver?: boolean
   ) {
     // 未計測(仮計測)が既に計測中の状態ですぐ開始しようとした場合、二重計測になって
     // しまうため、ここでは追加せず、呼び出し元（本日タブ）に判断を委ねる
@@ -291,6 +294,7 @@ export default function AddTaskDialog({
       startedAt: startAt,
       isSpontaneous: true,
       method: method.trim() || undefined,
+      ...((carryOverChoice ?? masterCarryOver) ? { carryOver: true } : {}),
     };
     await db.dailyTasks.add(task);
     onAdded?.(startAt !== undefined ? "running" : "pending");
@@ -305,7 +309,7 @@ export default function AddTaskDialog({
     const estimatedSeconds = setPlan
       ? await computeRemainingEstimatedSeconds(date, master.category, master.name, master.estimatedSeconds)
       : 0;
-    await insertTask(master.category, master.name, estimatedSeconds, master.id, startAt, setPlan);
+    await insertTask(master.category, master.name, estimatedSeconds, master.id, startAt, setPlan, master.carryOver);
   }
 
   async function submitMaster(startAt: number | undefined) {
@@ -317,7 +321,7 @@ export default function AddTaskDialog({
     if (!category.trim() || !name.trim()) return;
     const estimatedSeconds = setPlan ? parseHmsToSeconds(estimate) : 0;
     const master = await findOrCreateMasterTask(category, name, estimatedSeconds);
-    await insertTask(category.trim(), name.trim(), estimatedSeconds, master.id, startAt, setPlan);
+    await insertTask(category.trim(), name.trim(), estimatedSeconds, master.id, startAt, setPlan, master.carryOver);
   }
 
   // 「予定に入れるだけ / (前の作業の終了時刻)から開始 / 今から始める」の3つ。
@@ -428,7 +432,19 @@ export default function AddTaskDialog({
 
   // 見込み時間と手段は毎回は入れないので、1つの折りたたみにまとめて選ぶ画面の下に置く。
   // 3つの作り方(メニュー型・1枚型・タブ型)で同じものを出す
+  useEffect(() => setCarryOverChoice(null), [selectedMaster?.id]);
+  const carryOverOn = carryOverChoice ?? selectedMaster?.carryOver ?? false;
   const extras = (withEstimate: boolean) => (
+    <>
+    <label className="mt-2 flex items-center gap-1.5 text-xs text-cream/70" data-testid="add-task-carryover">
+      <input
+        type="checkbox"
+        checked={carryOverOn}
+        onChange={(e) => setCarryOverChoice(e.target.checked)}
+        className="h-4 w-4 shrink-0 rounded border-cream/30 bg-ink accent-cream"
+      />
+      🌟 持ち越す（その日に終わらなければ翌日にも入れる）
+    </label>
     <ExtrasFold
       setPlan={setPlan}
       onSetPlan={setSetPlan}
@@ -438,6 +454,7 @@ export default function AddTaskDialog({
     >
       {withEstimate && estimateField}
     </ExtrasFold>
+    </>
   );
 
   // ------------------------------------------------------------

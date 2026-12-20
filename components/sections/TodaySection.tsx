@@ -90,6 +90,7 @@ import type {
 } from "@/lib/types";
 import { WEEKDAY_LABELS } from "@/lib/types";
 import { showUndoToast } from "@/lib/toast";
+import { applyCarryOver } from "@/lib/carryOver";
 import { confirmDialog } from "@/components/ui/ConfirmDialog";
 import { buzz } from "@/lib/haptics";
 import { usePanelUsage } from "@/lib/panelUsage";
@@ -432,6 +433,16 @@ export default function TodaySection({
     () => db.dailyTasks.where("date").equals(date).sortBy("order"),
     [date]
   );
+  // 🌟持ち越し: 昨日までに終わらなかった🌟付きの作業を、1日1回、今日の作業へ入れる(lib/carryOver.ts)
+  useEffect(() => {
+    let cancelled = false;
+    void applyCarryOver(date).then((n) => {
+      if (!cancelled && n > 0) showUndoToast(`🌟 持ち越しの作業を${n}件、今日に入れました`);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [date]);
   // 過去の日を見ている時のその日(null=今日)。覚えない(開けば今日)。
   // 見ている日が変わっても、自動の処理・開始・タイマーはすべて本当の今日(date・tasks)のまま動かす
   const [pastDate, setPastDate] = useState<string | null>(null);
@@ -1610,7 +1621,7 @@ export default function TodaySection({
 
   async function generateFromTemplate(items: TemplateItem[]) {
     // 確認を出した後に状態が変わっていることがあるので、消す対象はこの時点のDBから選び直す
-    const { removed, created, skipped } = await db.transaction("rw", db.dailyTasks, async () => {
+    const { removed, created, skipped } = await db.transaction("rw", db.dailyTasks, db.masterTasks, async () => {
       const existing = await db.dailyTasks.where("date").equals(date).toArray();
       const removed = existing.filter(isReplacedByTemplate);
       const kept = existing.filter((t) => !isReplacedByTemplate(t));
@@ -1618,7 +1629,9 @@ export default function TodaySection({
       // 残した作業(計測中・完了)と並び順が重ならないよう、その後ろに並べる
       const baseOrder = kept.reduce((m, t) => Math.max(m, t.order + 1), 0);
       const toCreate = templateItemsToCreate(items, kept);
+      const masters = await db.masterTasks.bulkGet(toCreate.map((i) => i.masterTaskId ?? ""));
       const created: DailyTask[] = toCreate.map((item, idx) => ({
+        ...(masters[idx]?.carryOver ? { carryOver: true } : {}),
         id: uid(),
         date,
         order: baseOrder + idx,
