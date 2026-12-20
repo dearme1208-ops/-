@@ -3037,7 +3037,7 @@ function OverdueBulkList({
               <div className={`shrink-0 text-right text-xs font-bold ${themedMode ? emphasisTextClass(themedMode) : "text-alert"}`}>
                 {task.dueDate ? formatDateJp(task.dueDate) : ""}
                 {daysOverdue !== null && daysOverdue > 0 && (
-                  <div className={`text-[10px] ${themedMode ? "overrun-flicker" : ""}`}>
+                  <div className={`text-xs ${themedMode ? "overrun-flicker" : ""}`}>
                     {wordingThemedMode === "va11halla"
                       ? `${daysOverdue}日 オーダー未処理`
                       : wordingThemedMode === "persona5"
@@ -3854,6 +3854,26 @@ function TaskRow({
               )}
             </span>
           )}
+          {/* 期日までの残り・超過の日数を、日付とは別に大きな札で見せる(遠い先は出さない) */}
+          {dueDate && !task.completed && !dueToday && (() => {
+            const diff = daysBetweenDateStrs(dueDate, today); // 正=超過、負=残り
+            if (diff <= 0 && -diff > 14) return null;
+            const soon = diff <= 0 && -diff <= 3;
+            return (
+              <span
+                data-testid="due-days"
+                className={`rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums ${
+                  diff > 0
+                    ? "bg-alert/20 text-alert"
+                    : soon
+                      ? "bg-caution/20 text-caution"
+                      : "bg-cream/10 text-cream/70"
+                }`}
+              >
+                {diff > 0 ? `${diff}日超過` : `あと${-diff}日`}
+              </span>
+            );
+          })()}
           {/* 登山モード: この1件がザックの中でどれだけ重いか。期日を過ぎたものほど重い */}
           {packGrams !== null && (
             <span
