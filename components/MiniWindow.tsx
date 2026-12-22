@@ -6,6 +6,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { daysBetweenDateStrs, formatHms } from "@/lib/time";
 import { useToday } from "@/lib/useToday";
+import { sendMiniCommand } from "@/lib/miniCommands";
 import Icon from "@/components/ui/Icon";
 
 // ミニ表示。PCのChrome/Edgeの「ドキュメント ピクチャインピクチャ」で、ほかのウィンドウの上に
@@ -83,19 +84,37 @@ function MiniContent({ onOpenApp }: { onOpenApp: () => void }) {
         <Stat n={dueToday} label="本日" tone="caution" />
         <Stat n={soon} label="7日以内" tone="plain" />
       </div>
-      <button className="block w-full rounded-lg border border-cream/15 bg-panel px-3 py-2 text-left" onClick={onOpenApp} title="工程表を前に出す">
+      <div className="rounded-lg border border-cream/15 bg-panel px-3 py-2">
         {running ? (
           <>
-            <span className="block truncate text-[11px] text-cream/55">{running.category}</span>
-            <span className="flex items-baseline justify-between gap-2">
-              <span className="truncate text-sm font-bold">{running.name}</span>
-              <span className="shrink-0 text-xl font-bold tabular-nums" data-testid="mini-timer">{formatHms(elapsedSec)}</span>
-            </span>
+            <button
+              className="block w-full text-left"
+              onClick={() => {
+                sendMiniCommand({ kind: "detail", taskId: running.id });
+                onOpenApp();
+              }}
+              title="工程表を前に出して、この作業の内容を開く"
+              data-testid="mini-detail"
+            >
+              <span className="block truncate text-[11px] text-cream/55">{running.category}</span>
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="truncate text-sm font-bold">{running.name}</span>
+                <span className="shrink-0 text-xl font-bold tabular-nums" data-testid="mini-timer">{formatHms(elapsedSec)}</span>
+              </span>
+            </button>
+            <div className="mt-2 flex gap-2">
+              <button className="btn-pill-outline flex-1 px-2 py-1.5 text-xs" onClick={() => sendMiniCommand({ kind: "pause", taskId: running.id })} data-testid="mini-pause">
+                ⏸ 一時停止
+              </button>
+              <button className="btn-pill flex-1 px-2 py-1.5 text-xs" onClick={() => sendMiniCommand({ kind: "finish", taskId: running.id })} data-testid="mini-finish">
+                ✅ 終了
+              </button>
+            </div>
           </>
         ) : (
           <span className="block text-sm text-cream/55">計測中の作業はありません</span>
         )}
-      </button>
+      </div>
       <div className="text-right text-[10px] tabular-nums text-cream/40">{today} {clock} 時点</div>
     </div>
   );
@@ -121,7 +140,7 @@ export default function MiniWindow({ className = "" }: { className?: string }) {
       return;
     }
     try {
-      const w = await api.requestWindow({ width: 360, height: 200 });
+      const w = await api.requestWindow({ width: 360, height: 230 });
       copyLook(w);
       w.document.title = "工程表 ミニ表示";
       setPip(w);

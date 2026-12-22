@@ -91,6 +91,7 @@ import type {
 import { WEEKDAY_LABELS } from "@/lib/types";
 import { showUndoToast } from "@/lib/toast";
 import { applyCarryOver } from "@/lib/carryOver";
+import { MINI_COMMAND_EVENT, type MiniCommand } from "@/lib/miniCommands";
 import { confirmDialog } from "@/components/ui/ConfirmDialog";
 import { buzz } from "@/lib/haptics";
 import { usePanelUsage } from "@/lib/panelUsage";
@@ -2424,6 +2425,21 @@ export default function TodaySection({
   async function pauseTask(task: DailyTask) {
     await pauseDailyTask(task);
   }
+
+  // ミニ表示の窓からの操作(一時停止・終了・詳細)を、本体の画面と同じ処理で行う。
+  // 窓は触った時点の最新の状態で動かすため、毎回DBから作業を読み直し、計測中でなければ何もしない
+  const miniHandlerRef = useRef<(cmd: MiniCommand) => Promise<void>>(async () => {});
+  miniHandlerRef.current = async (cmd) => {
+    const task = await db.dailyTasks.get(cmd.taskId);
+    if (!task || task.date !== date) return;
+    if (cmd.kind === "detail") setEditingTask(task);
+    else if (task.status === "running") await (cmd.kind === "pause" ? pauseTask(task) : finishTask(task));
+  };
+  useEffect(() => {
+    const on = (e: Event) => void miniHandlerRef.current((e as CustomEvent<MiniCommand>).detail);
+    window.addEventListener(MINI_COMMAND_EVENT, on);
+    return () => window.removeEventListener(MINI_COMMAND_EVENT, on);
+  }, []);
 
   // 強制ストップされた休憩帯を、「実は移動やミーティングで作業していた」として後から
   // 既存の作業へ割り当てる。休憩帯の開始〜終了を1つの実働区間として追加し、その分だけ

@@ -77,6 +77,7 @@ const NatsuyasumiPanels = dynamic(() => ModeExtras().then((m) => m.NatsuyasumiPa
 const ZenPanels = dynamic(() => ModeExtras().then((m) => m.ZenPanels), { ssr: false });
 const LibraryCounterPanel = dynamic(() => ModeExtras().then((m) => m.LibraryCounterPanel), { ssr: false });
 const HubTimelineStrip = dynamic(() => ModeExtras().then((m) => m.HubTimelineStrip), { ssr: false });
+import { MINI_COMMAND_EVENT, type MiniCommand } from "@/lib/miniCommands";
 const TodoFocusPanel = dynamic(() => import("@/components/modes/TodoFocusPanel"), { ssr: false });
 const QuickStampDock = dynamic(() => import("@/components/QuickStampDock"), { ssr: false });
 const UnifiedBoardSection = dynamic(() => import("@/components/sections/UnifiedBoardSection"), { ssr: false });
@@ -171,6 +172,17 @@ export default function HomePage() {
   // 本日の作業には下部タブの左に打刻ボタンがある。本日の作業を独自の画面に差し替えるモードでは、
   // その「今日」の画面の右下に出す(他のタブでは一覧の操作ボタンに重なるので出さない)
   const showStampDock = !showMenu && active === "today" && !todaySectionShown;
+  // ミニ表示の窓で作業名を押したら、本日の作業を前に出す(詳細はそこで開く)
+  useEffect(() => {
+    const on = (e: Event) => {
+      if ((e as CustomEvent<MiniCommand>).detail?.kind !== "detail") return;
+      setMenuOpen(false);
+      setActive("today");
+      window.focus();
+    };
+    window.addEventListener(MINI_COMMAND_EVENT, on);
+    return () => window.removeEventListener(MINI_COMMAND_EVENT, on);
+  }, []);
   // ホーム画面ショートカットの打刻(/?stamp=1)は、メニュー画面を飛ばして「今日」を開き、
   // そこにある打刻ボタンの持ち主(本日の作業 or 右下のボタン)に受け取らせる
   useEffect(() => {
