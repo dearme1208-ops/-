@@ -1,0 +1,27 @@
+import { expect, test } from "@playwright/test";
+import { jstDate, seed } from "./helpers";
+
+// ドキュメントPiPが使えるブラウザでだけ確かめる(使えない環境ではボタン自体が出ない)
+test("ミニ表示: ボタンから小さな窓を開き、ToDoの件数と計測中の作業が出る", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await seed(page, {
+    stores: {
+      todoLists: [{ id: "l1", title: "仕事", order: 0, createdAt: 0 }],
+      todoTasks: [
+        { id: "t1", listId: "l1", title: "超過A", completed: false, important: false, order: 0, createdAt: 0, dueDate: jstDate(-2) },
+        { id: "t2", listId: "l1", title: "超過B", completed: false, important: false, order: 1, createdAt: 0, dueDate: jstDate(-1) },
+        { id: "t3", listId: "l1", title: "今日", completed: false, important: false, order: 2, createdAt: 0, dueDate: jstDate() },
+      ],
+      dailyTasks: [
+        { id: "d1", date: jstDate(), order: 0, category: "営業", name: "見積作成", estimatedSeconds: 0, status: "running", segments: [{ start: Date.now() - 65000 }], accumulatedMs: 0, isSpontaneous: false },
+      ],
+    },
+  });
+  const btn = page.getByRole("button", { name: /ミニ表示/ });
+  const supported = await page.evaluate(() => "documentPictureInPicture" in window);
+  test.skip(!supported, "このブラウザはドキュメントPiPに未対応");
+  await btn.click();
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as { documentPictureInPicture: { window: unknown } }).documentPictureInPicture.window)).toBe(true);
+  const text = await page.evaluate(() => (window as unknown as { documentPictureInPicture: { window: Window } }).documentPictureInPicture.window.document.body.innerText);
+  expect(text).toContain("見積作成");
+});

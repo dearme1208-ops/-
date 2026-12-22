@@ -7,6 +7,7 @@ import type { ThemedMode } from "@/lib/theme";
 import { formatHms } from "@/lib/time";
 import { useSetting } from "@/lib/settings";
 import Icon from "@/components/ui/Icon";
+import MiniWindow from "@/components/MiniWindow";
 import GrowthTree, { treeStageFromGrowthIndex } from "@/components/ui/GrowthTree";
 import type { WeekdayAverage } from "@/lib/weekday";
 import { openQuickCapture } from "@/lib/quickCapture";
@@ -230,6 +231,7 @@ export default function TodayToolbar(props: TodayToolbarProps) {
         <ToolGroup caption="いま">
           <ModeButton simple={simple} compact danger icon={<Icon emoji="⚡" />} label={<><Icon emoji="⚡" /> トラブル発生</>} title="トラブル発生" onClick={props.onTrouble} />
           <ModeButton simple={simple} compact primary icon={<Icon emoji="➕" />} label={<><Icon emoji="+" /> 作業を追加</>} title="作業を追加" onClick={props.onAddTask} />
+          <MiniWindow className="btn-pill-outline hidden whitespace-nowrap px-3 py-1.5 text-xs sm:inline-flex sm:items-center sm:gap-1" />
         </ToolGroup>
         <GroupDivider />
         <ToolGroup caption="メモ">
