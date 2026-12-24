@@ -11,6 +11,7 @@ import { useSetting, useSettingLoaded } from "@/lib/settings";
 import { finishDailyTask } from "@/lib/tasks";
 import Modal from "@/components/ui/Modal";
 import ThemeInit from "@/components/ThemeInit";
+import AutoExportInit from "@/components/AutoExportInit";
 import VisualModeInit from "@/components/VisualModeInit";
 import AccessibilityInit from "@/components/AccessibilityInit";
 import AppIconSync from "@/components/AppIconSync";
@@ -274,6 +275,7 @@ export default function HomePage() {
   return (
     <div>
       <ThemeInit />
+      <AutoExportInit />
       <VisualModeInit />
       <AccessibilityInit />
       <AppIconSync />

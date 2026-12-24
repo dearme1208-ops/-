@@ -12,6 +12,7 @@ import { parseWaitingTags } from "@/lib/waiting";
 import { DEFAULT_TROUBLE_DETAIL_OPTIONS } from "@/lib/trouble";
 import { BACKUP_VERSION, backupJsonParts, beforeRestoreFileName, exportBackup, importBackup, isNewerBackupVersion, summarizeBackup, type BackupFile } from "@/lib/backup";
 import Modal from "@/components/ui/Modal";
+import AutoExportPanel from "@/components/AutoExportPanel";
 import Icon, { IconLabel } from "@/components/ui/Icon";
 import { downloadBackupFile, shareBackupFile } from "@/lib/backupFile";
 import {
@@ -2497,6 +2498,8 @@ export default function SettingsSection({ onOpenTab }: { onOpenTab?: (tab: strin
           />
         </div>
       </div>
+
+      <AutoExportPanel />
 
       <div className="panel space-y-3 p-4">
         <h3 className="section-title font-display">古いデータの書き出しと削除</h3>
