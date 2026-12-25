@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { seed } from "./helpers";
+import { readAll, seed } from "./helpers";
 
 // 自動書き出し。実物のフォルダ選択ダイアログは自動化できないので、OPFS(navigator.storage.getDirectory())の
 // フォルダを「選んだフォルダ」の代わりに返す。書き出し待ちの4秒は、テストでは0.3秒に縮める
@@ -139,4 +139,71 @@ test("自動書き出し: データが0件のときは書かない(空で正し�
     }
   }, DIR + "-empty");
   expect(text).toBeNull();
+});
+
+async function writeInbox(page: Page, dir: string, body: unknown) {
+  await page.evaluate(
+    async ({ dir, text }) => {
+      const root = await navigator.storage.getDirectory();
+      const d = await root.getDirectoryHandle(dir);
+      const w = await (await d.getFileHandle("koutei-inbox.json", { create: true })).createWritable();
+      await w.write(text);
+      await w.close();
+    },
+    { dir, text: JSON.stringify(body) }
+  );
+}
+
+test("自動取り込み: 指示ファイルで追加・変更・完了し、同じ指示は二度反映せず、元に戻せる。仕様書も置く", async ({ page }) => {
+  await page.addInitScript(
+    ({ dir }) => {
+      (window as unknown as { __KOUTEI_EXPORT_DEBOUNCE_MS: number }).__KOUTEI_EXPORT_DEBOUNCE_MS = 300;
+      (window as unknown as { __KOUTEI_IMPORT_INTERVAL_MS: number }).__KOUTEI_IMPORT_INTERVAL_MS = 500;
+      (window as unknown as { showDirectoryPicker: unknown }).showDirectoryPicker = async () => {
+        const root = await navigator.storage.getDirectory();
+        return root.getDirectoryHandle(dir, { create: true });
+      };
+    },
+    { dir: DIR }
+  );
+  await seed(page, {
+    stores: {
+      todoLists: [{ id: "l1", title: "仕事", order: 0, createdAt: 0 }],
+      todoTasks: [
+        { ...todoBase, id: "a", listId: "l1", title: "期日を動かす", dueDate: "2026-12-20" },
+        { ...todoBase, id: "b", listId: "l1", title: "終わらせる" },
+      ],
+    },
+  });
+  const panel = await openPanel(page);
+  await panel.getByRole("button", { name: "書き出し先のフォルダを選ぶ" }).click();
+  await expect.poll(() => readExported(page, "koutei-仕様書.md")).toContain("koutei-inbox.json");
+
+  await writeInbox(page, DIR, {
+    operations: [
+      { id: "o1", type: "add", title: "指示で追加", dueDate: "2026-12-28" },
+      { id: "o2", type: "update", todoId: "a", dueDate: "2027-01-08", appendNote: "延期" },
+      { id: "o3", type: "complete", todoId: "b" },
+      { id: "o4", type: "update", todoId: "nothing", title: "x" },
+    ],
+  });
+  type T = { id: string; title: string; completed: boolean; dueDate?: string; notes?: string };
+  const todos = () => readAll<T>(page, "todoTasks");
+  await expect.poll(async () => (await todos()).length).toBe(3);
+  await expect.poll(async () => (await todos()).find((t) => t.id === "b")?.completed).toBe(true);
+  expect((await todos()).find((t) => t.id === "a")).toMatchObject({ dueDate: "2027-01-08", notes: "延期" });
+  await expect.poll(() => readExported(page, "koutei-inbox-result.json")).toContain('"error"');
+  // 反映した内容は次の書き出しに載る
+  await expect.poll(() => readExported(page)).toContain("指示で追加");
+
+  // 同じidのまま置き直しても二度は反映しない
+  await writeInbox(page, DIR, { operations: [{ id: "o1", type: "add", title: "指示で追加", dueDate: "2026-12-28" }] });
+  await page.waitForTimeout(1500);
+  expect((await todos()).length).toBe(3);
+
+  // 通知の「元に戻す」で取り消せる
+  await page.getByRole("button", { name: "元に戻す" }).first().click();
+  await expect.poll(async () => (await todos()).length).toBe(2);
+  expect((await todos()).find((t) => t.id === "a")?.dueDate).toBe("2026-12-20");
+  expect((await todos()).find((t) => t.id === "b")?.completed).toBe(false);
 });

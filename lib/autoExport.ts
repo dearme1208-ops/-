@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { db } from "./db";
+import { AUTO_SPEC_FILE, AUTO_SPEC_TEXT } from "./autoExportSpec";
 import { todayStr } from "./time";
 import {
   AUTO_EXPORT_ALL_FILE,
@@ -171,6 +172,7 @@ async function exportNow(): Promise<"written" | "empty"> {
   const nowSnap = buildNowSnapshot({ dailyTasks, todoTasks, projects }, todayStr(), now);
   await writeFile(dir, AUTO_EXPORT_NOW_FILE, [JSON.stringify(nowSnap, stripBlobs, 2)]);
   await writeFile(dir, AUTO_EXPORT_ALL_FILE, await buildAllParts());
+  await writeFile(dir, AUTO_SPEC_FILE, [AUTO_SPEC_TEXT]);
   await db.settings.put({ key: LAST_KEY, value: String(now) });
   publish({ lastAt: now });
   return "written";
