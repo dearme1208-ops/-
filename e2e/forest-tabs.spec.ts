@@ -90,7 +90,7 @@ test("「茂みへ隠す」のスイッチをOFFにすると、従来の1列の�
   await subRow(page).filter({ hasText: "家庭モード管理" }).click();
   await page.getByLabel("タブを分類ごとにまとめる").click();
   await expect(page.locator("[data-grouped-tabs]")).toHaveCount(0);
-  await expect(page.locator(".tab-chip")).toHaveCount(21);
+  await expect(page.locator(".tab-chip")).toHaveCount(22);
   // 開いていた画面はそのまま
   await expect(page.locator(".tab-chip[data-active='true']")).toHaveText("家庭モード管理");
 });
@@ -104,12 +104,12 @@ test("ほかのモードでもタブが多ければ2段にまとまり、タブ�
 
   await seed(page, { settings: { "theme.visualMode": "zen", "ui.groupTabs": "true" } });
   await expect(page.locator("[data-grouped-tabs]")).toHaveCount(0);
-  await expect(page.locator(".tab-chip")).toHaveCount(3);
+  await expect(page.locator(".tab-chip")).toHaveCount(4);
 
   // 設定でOFFにすると1列に戻る
   await seed(page, { settings: { "theme.visualMode": "off", "ui.groupTabs": "false" } });
   await expect(page.locator("[data-grouped-tabs]")).toHaveCount(0);
-  await expect(page.locator(".tab-chip")).toHaveCount(20);
+  await expect(page.locator(".tab-chip")).toHaveCount(21);
 });
 
 test("スマホ幅でも、画面全体が横にはみ出さない", async ({ page }) => {

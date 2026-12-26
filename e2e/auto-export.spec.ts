@@ -30,8 +30,7 @@ async function addTodo(page: Page, title: string) {
 }
 
 async function openPanel(page: Page) {
-  await page.locator(".tab-chip", { hasText: "設定" }).first().click();
-  await page.locator("button[aria-pressed]", { hasText: "💾 データ" }).click();
+  await page.locator(".tab-chip", { hasText: "AI連携" }).first().click();
   const panel = page.getByTestId("auto-export");
   await expect(panel).toBeVisible();
   return panel;

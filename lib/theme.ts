@@ -186,15 +186,15 @@ export const VISIBLE_TABS_BY_MODE: Partial<Record<ThemedMode, TabKey[]>> = {
   // 数字を並べるだけでは読み手が結論を出す作業を丸ごと引き受けることになる。
   // そこでaggregationタブの中身をClaudeInsightsSectionに差し替え、
   // 「分析してから結論と根拠を出す」1画面に統合した
-  claude: ["today", "aggregation", "report", "appearance", "settings"],
-  zen: ["today", "appearance", "settings"],
+  claude: ["today", "aggregation", "report", "appearance", "link", "settings"],
+  zen: ["today", "appearance", "link", "settings"],
   // ハブモードは統合ボードが主役だが、一覧をじっくり見たり項目を作ったりするための
   // タブは残す(ボードに置けるのは既にある項目だけなので、作る場所が無いと行き詰まる)
-  hub: ["today", "todo", "projects", "memo", "report", "appearance", "settings"],
+  hub: ["today", "todo", "projects", "memo", "report", "appearance", "link", "settings"],
   // 原点モードは元ブックの5枚のシート(メモ / 工程表 / 作業項目 / 集計 / 時間外集計)を
   // そのままタブにする。実績編集は元ブックで言えばセルを直接書き換える行為にあたるので残し、
   // グラフ・ヒートマップ・年表など当時のブックに無かった画面は出さない
-  origin: ["today", "todo", "master", "aggregation", "overtime", "memo", "records", "appearance", "settings"],
+  origin: ["today", "todo", "master", "aggregation", "overtime", "memo", "records", "appearance", "link", "settings"],
   adventurer: [
     "today",
     "todo",
@@ -209,6 +209,7 @@ export const VISIBLE_TABS_BY_MODE: Partial<Record<ThemedMode, TabKey[]>> = {
     "report",
     "records",
     "appearance",
+    "link",
     "settings",
   ],
 };
@@ -216,7 +217,7 @@ export const VISIBLE_TABS_BY_MODE: Partial<Record<ThemedMode, TabKey[]>> = {
 // 森モードだけ、家庭モード管理タブ(🌲茂みへ隠す)でユーザー自身が個別にタブの
 // 表示/非表示を選べるようにする。ここに挙げたタブは、隠すと元に戻す手段を失う
 // (このタブ自体・モードを抜ける手段・設定・本日の作業)ため、常に対象から外す
-export const HOME_TAB_TOGGLE_LOCKED: TabKey[] = ["today", "homeMaster", "appearance", "settings"];
+export const HOME_TAB_TOGGLE_LOCKED: TabKey[] = ["today", "homeMaster", "appearance", "link", "settings"];
 
 export function parseHiddenTabKeys(json: string): TabKey[] {
   try {
@@ -676,6 +677,7 @@ export type TabKey =
   | "report"
   | "records"
   | "appearance"
+  | "link"
   | "settings";
 
 export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
@@ -700,6 +702,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "日次・週次・月次報告書",
     records: "記録の改竄",
     appearance: "運用形態選択",
+    link: "AI連携",
     settings: "管理局設定",
   },
   va11halla: {
@@ -723,6 +726,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "日次・週次・月次売上報告",
     records: "伝票の修正",
     appearance: "営業形態選択",
+    link: "AI連携",
     settings: "バーの設定",
   },
   persona5: {
@@ -746,6 +750,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "怪盗団 日報・週報・月報",
     records: "記録の書き換え",
     appearance: "変装",
+    link: "AI連携",
     settings: "アジト設定",
   },
   natsuyasumi: {
@@ -769,6 +774,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "今日・週・月のふりかえり",
     records: "日記の書き直し",
     appearance: "きせかえ",
+    link: "AI連携",
     settings: "ふでばこ",
   },
   claude: {
@@ -792,6 +798,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "レポート",
     records: "ログ編集",
     appearance: "モード選択",
+    link: "AI連携",
     settings: "設定",
   },
   // 禅モードは「今」タブと「設定」タブしか表示しないため、他のラベルは
@@ -817,6 +824,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "ふりかえり",
     records: "記録",
     appearance: "衣替え",
+    link: "AI連携",
     settings: "設定",
   },
   // ターミナルモード: 引き算の禅モードとは正反対に、あらゆるタブを証券端末/管制室の
@@ -842,6 +850,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "DIGEST",
     records: "LEDGER",
     appearance: "MODE SELECT",
+    link: "AI連携",
     settings: "CONFIG",
   },
   // 冒険者風: RPGの世界に丸ごとなりきったタブ名。危機感より冒険のワクワク感を強調する。
@@ -869,6 +878,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "日々・週間・月間の冒険記",
     records: "記録の書き換え",
     appearance: "転職",
+    link: "AI連携",
     settings: "冒険の設定",
   },
   // ハブモード: 「本日の作業」タブの中身そのものが統合ボード(メモ・ToDo・本日の作業を
@@ -895,6 +905,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "レポート",
     records: "実績編集",
     appearance: "モード選択",
+    link: "AI連携",
     settings: "設定",
   },
   // 図書館モード: 「本日の作業」画面の操作感自体をカード目録風のスワイプ・書架演出に
@@ -920,6 +931,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "日報・週報・月報",
     records: "台帳の訂正",
     appearance: "館内モード選択",
+    link: "AI連携",
     settings: "司書設定",
   },
   // パワプロ風モード: 育成ゲームの選手育成画面になぞらえたモード。「本日の作業」タブが
@@ -945,6 +957,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "日誌・週間・月間成績",
     records: "成績の訂正",
     appearance: "モード選択",
+    link: "AI連携",
     settings: "監督設定",
   },
   hayarigami: {
@@ -968,6 +981,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "日次・週次・月次 捜査報告書",
     records: "供述の訂正",
     appearance: "捜査モード選択",
+    link: "AI連携",
     settings: "捜査環境設定",
   },
   // 原点モード: 元ブック「工程表.xlsm」のシート見出しをそのままタブ名にする。
@@ -994,6 +1008,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "日報・週報・月報",
     records: "実績編集",
     appearance: "モード選択",
+    link: "AI連携",
     settings: "設定",
   },
   mountain: {
@@ -1017,6 +1032,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "山行報告書",
     records: "行動記録の訂正",
     appearance: "登山スタイル選択",
+    link: "AI連携",
     settings: "装備と設定",
   },
   // 森モード(旧・家庭モード): 深い森の中で記録をつける管理人、という世界観でタブ名を
@@ -1042,6 +1058,7 @@ export const TAB_LABELS_BY_MODE: Record<ThemedMode, Record<TabKey, string>> = {
     report: "季節だより",
     records: "年輪の書き直し",
     appearance: "植生を選ぶ",
+    link: "AI連携",
     settings: "手入れ道具",
   },
   // ToDoモードは呼び名を変えない(tabLabelは空のとき通常の名前に戻る)
@@ -1079,5 +1096,6 @@ export const PLAIN_TAB_LABELS: Record<TabKey, string> = {
   report: "日報・週報・月報",
   records: "実績編集",
   appearance: "モード選択",
+  link: "AI連携",
   settings: "設定",
 };

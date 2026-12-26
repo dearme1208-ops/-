@@ -65,6 +65,7 @@ const ReportSection = dynamic(() => import("@/components/sections/ReportSection"
 const RecordsSection = dynamic(() => import("@/components/sections/RecordsSection"), { ssr: false });
 const SettingsSection = dynamic(() => import("@/components/sections/SettingsSection"), { ssr: false });
 const AppearanceSection = dynamic(() => import("@/components/sections/AppearanceSection"), { ssr: false });
+const LinkSection = dynamic(() => import("@/components/sections/LinkSection"), { ssr: false });
 const OvertimeSection = dynamic(() => import("@/components/sections/OvertimeSection"), { ssr: false });
 const YearlyChartSection = dynamic(() => import("@/components/sections/YearlyChartSection"), { ssr: false });
 const MandalaSection = dynamic(() => import("@/components/sections/MandalaSection"), { ssr: false });
@@ -108,6 +109,7 @@ const TAB_ORDER: TabKey[] = [
   "report",
   "records",
   "appearance",
+  "link",
   "settings",
 ];
 const TABS: TabDef[] = TAB_ORDER.map((key) => ({ key, label: PLAIN_TAB_LABELS[key] }));
@@ -510,6 +512,7 @@ export default function HomePage() {
       )}
       {active === "records" && <RecordsSection />}
       {active === "appearance" && <AppearanceSection />}
+      {active === "link" && <LinkSection />}
       {active === "settings" && <SettingsSection onOpenTab={(tab) => setActive(tab)} />}
       </div>
       </SectionBoundary>
