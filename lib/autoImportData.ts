@@ -1,72 +1,39 @@
-// 自動取り込み(指示ファイル)の読み取りと検査。画面・DBに依存しない部分
+// 自動取り込み(指示ファイル)の読み取り。画面・DBに依存しない部分。
+// 指示の中身は、アプリに元からある「進捗の更新」(koutei-progress-update。lib/progressSync.ts)をそのまま使う
 
-export const AUTO_IMPORT_FILE = "koutei-inbox.json";
+export const AUTO_IMPORT_PREFIX = "koutei-inbox";
 export const AUTO_IMPORT_RESULT_FILE = "koutei-inbox-result.json";
 
-export type ImportFields = {
-  title?: string;
-  dueDate?: string | null; // nullは期日を消す
-  tag?: string | null;
-  category?: string | null;
-  customer?: string | null;
-  important?: boolean;
-};
-
-export type ImportOp =
-  | ({ id: string; type: "add"; title: string; list?: string; parentId?: string; notes?: string } & ImportFields)
-  | ({ id: string; type: "update"; todoId: string; appendNote?: string } & ImportFields)
-  | { id: string; type: "complete"; todoId: string };
-
-export type InvalidOp = { id: string; reason: string };
-
-export function isValidDate(s: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(s + "T00:00:00Z");
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+/** 指示ファイルの名前か。koutei-inbox.json、koutei-inbox-20261226-0900.json など。結果ファイルは除く */
+export function isInboxFileName(name: string): boolean {
+  return /^koutei-inbox(?!-result).*\.(json|txt|md)$/i.test(name);
 }
 
-function checkFields(o: Record<string, unknown>): string | null {
-  if (o.title !== undefined && (typeof o.title !== "string" || !o.title.trim())) return "titleが空か文字列ではありません";
-  if (o.dueDate !== undefined && o.dueDate !== null && !(typeof o.dueDate === "string" && isValidDate(o.dueDate)))
-    return "dueDateはYYYY-MM-DDかnullにしてください";
-  for (const k of ["tag", "category", "customer"]) {
-    if (o[k] !== undefined && o[k] !== null && typeof o[k] !== "string") return `${k}は文字列かnullにしてください`;
+/** 内容の指紋(同じファイルを二度反映しないため)。FNV-1a */
+export function contentKey(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
   }
-  if (o.important !== undefined && typeof o.important !== "boolean") return "importantはtrue/falseにしてください";
-  for (const k of ["notes", "appendNote", "list", "parentId"]) {
-    if (o[k] !== undefined && typeof o[k] !== "string") return `${k}は文字列にしてください`;
-  }
-  return null;
+  return `f:${(h >>> 0).toString(16)}:${text.length}`;
 }
 
-/** ファイル全体がJSONとして読めない(書きかけ等)ときはnull。個々の誤りはinvalidに分ける */
-export function parseInbox(text: string): { ops: ImportOp[]; invalid: InvalidOp[] } | null {
-  let data: unknown;
+/** AIが前後に文章や```を付けても読めるように、JSONの部分を取り出す。読めなければnull */
+export function parseInboxJson(text: string): Record<string, unknown> | null {
+  const t = text.replace(/^﻿/, "");
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(t)?.[1];
+  const body = fenced ?? t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1);
   try {
-    data = JSON.parse(text.replace(/^﻿/, ""));
+    const v: unknown = JSON.parse(body);
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
   } catch {
     return null;
   }
-  const list = Array.isArray(data) ? data : (data as { operations?: unknown } | null)?.operations;
-  if (!Array.isArray(list)) return null;
-  const ops: ImportOp[] = [];
-  const invalid: InvalidOp[] = [];
-  for (const raw of list) {
-    const o = (raw ?? {}) as Record<string, unknown>;
-    const id = typeof o.id === "string" ? o.id : "";
-    if (!id) {
-      continue; // idが無いと二重取り込みを防げないので扱わない
-    }
-    const bad = (reason: string) => invalid.push({ id, reason });
-    const err = checkFields(o);
-    if (err) bad(err);
-    else if (o.type === "add") {
-      if (typeof o.title !== "string") bad("addにはtitleが必要です");
-      else ops.push(o as unknown as ImportOp);
-    } else if (o.type === "update" || o.type === "complete") {
-      if (typeof o.todoId !== "string" || !o.todoId) bad("todoIdが必要です");
-      else ops.push(o as unknown as ImportOp);
-    } else bad("typeはadd・update・completeのいずれかにしてください");
-  }
-  return { ops, invalid };
+}
+
+/** 指示ごとのid(任意)。同じidは、別のファイルに書いても二度反映しない */
+export function opKey(op: unknown): string | null {
+  const id = (op as { id?: unknown } | null)?.id;
+  return typeof id === "string" && id ? `i:${id}` : null;
 }

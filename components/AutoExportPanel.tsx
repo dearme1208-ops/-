@@ -9,7 +9,7 @@ import {
   useAutoExport,
 } from "@/lib/autoExport";
 import { AUTO_EXPORT_ALL_FILE, AUTO_EXPORT_NOW_FILE } from "@/lib/autoExportData";
-import { AUTO_IMPORT_FILE } from "@/lib/autoImportData";
+import { AUTO_LIST_FILE } from "@/lib/autoExportList";
 import { AUTO_SPEC_FILE } from "@/lib/autoExportSpec";
 import { checkInbox, IMPORT_ENABLED_KEY, IMPORT_LAST_KEY } from "@/lib/autoImport";
 import { useSetting } from "@/lib/settings";
@@ -56,7 +56,7 @@ export default function AutoExportPanel() {
       <h3 className="section-title font-display">自動書き出し</h3>
       <p className="text-xs text-cream/60">
         選んだフォルダに、データを保存するたび（4秒まとめて）最新の内容を書き出します。別のブラウザや、そこにいるClaudeが、同じフォルダの
-        <code className="mx-1">{AUTO_EXPORT_NOW_FILE}</code>（いま動いているデータ）と<code className="mx-1">{AUTO_EXPORT_ALL_FILE}</code>（全データ）を読むだけで、最新を見られます。クラウドには送りません。
+        <code className="mx-1">{AUTO_EXPORT_NOW_FILE}</code>（いま動いているデータ）、<code className="mx-1">{AUTO_LIST_FILE}</code>（人が読む一覧）、<code className="mx-1">{AUTO_EXPORT_ALL_FILE}</code>（全データ）を読むだけで、最新を見られます。クラウドには送りません。
       </p>
       <p className="text-sm text-cream" data-testid="auto-export-status">
         状態: {statusText(s)}
@@ -73,10 +73,10 @@ export default function AutoExportPanel() {
               if (e.target.checked) window.setTimeout(() => void checkInbox(true), 100);
             }}
           />
-          指示ファイル（{AUTO_IMPORT_FILE}）を自動で取り込む
+          指示ファイル（koutei-inbox*.json）を自動で取り込む
         </label>
         <p className="text-xs text-cream/60">
-          同じフォルダに指示ファイルを置くと、アプリを開いている間（起動時・画面に戻った時・約1分おき）に、ToDoの追加・変更・完了を承認なしで反映します。削除はしません。取り込み直後の通知の「元に戻す」で取り消せます。書き方はフォルダの仕様書（{AUTO_SPEC_FILE}）にあります。
+          同じフォルダに指示ファイルを置くと、アプリを開いている間（起動時・画面に戻った時・約1分おき）に、ToDo・案件の追加・変更・完了を承認なしで反映します。削除はしません。取り込み直後の通知の「元に戻す」で取り消せます。書き方はフォルダの仕様書（{AUTO_SPEC_FILE}）にあります。
         </p>
         {last && <p className="text-xs text-cream/60" data-testid="auto-import-last">前回の取り込み: {last}</p>}
       </div>

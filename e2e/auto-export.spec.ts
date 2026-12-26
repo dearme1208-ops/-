@@ -141,20 +141,22 @@ test("自動書き出し: データが0件のときは書かない(空で正し�
   expect(text).toBeNull();
 });
 
-async function writeInbox(page: Page, dir: string, body: unknown) {
+async function writeFileIn(page: Page, dir: string, name: string, text: string) {
   await page.evaluate(
-    async ({ dir, text }) => {
+    async ({ dir, name, text }) => {
       const root = await navigator.storage.getDirectory();
       const d = await root.getDirectoryHandle(dir);
-      const w = await (await d.getFileHandle("koutei-inbox.json", { create: true })).createWritable();
+      const w = await (await d.getFileHandle(name, { create: true })).createWritable();
       await w.write(text);
       await w.close();
     },
-    { dir, text: JSON.stringify(body) }
+    { dir, name, text }
   );
 }
 
-test("自動取り込み: 指示ファイルで追加・変更・完了し、同じ指示は二度反映せず、元に戻せる。仕様書も置く", async ({ page }) => {
+const update = (operations: unknown[]) => JSON.stringify({ format: "koutei-progress-update", version: 1, operations });
+
+test("自動取り込み: 指示ファイルでToDoと案件を更新し、同じ指示は二度反映せず、元に戻せる。一覧と仕様書も置く", async ({ page }) => {
   await page.addInitScript(
     ({ dir }) => {
       (window as unknown as { __KOUTEI_EXPORT_DEBOUNCE_MS: number }).__KOUTEI_EXPORT_DEBOUNCE_MS = 300;
@@ -177,33 +179,38 @@ test("自動取り込み: 指示ファイルで追加・変更・完了し、同
   });
   const panel = await openPanel(page);
   await panel.getByRole("button", { name: "書き出し先のフォルダを選ぶ" }).click();
-  await expect.poll(() => readExported(page, "koutei-仕様書.md")).toContain("koutei-inbox.json");
+  await expect.poll(() => readExported(page, "koutei-仕様書.md")).toContain("koutei-inbox-");
+  await expect.poll(() => readExported(page, "koutei-操作一覧.md")).toContain("addProject");
+  await expect.poll(() => readExported(page, "koutei-一覧.md")).toContain("期日を動かす");
+  expect(JSON.parse((await readExported(page))!).snapshot.todos).toHaveLength(2);
 
-  await writeInbox(page, DIR, {
-    operations: [
-      { id: "o1", type: "add", title: "指示で追加", dueDate: "2026-12-28" },
-      { id: "o2", type: "update", todoId: "a", dueDate: "2027-01-08", appendNote: "延期" },
-      { id: "o3", type: "complete", todoId: "b" },
-      { id: "o4", type: "update", todoId: "nothing", title: "x" },
-    ],
-  });
+  const first = update([
+    { id: "o1", op: "addTodo", list: "仕事", title: "指示で追加", dueDate: "2026-12-28" },
+    { id: "o2", op: "updateTodo", todoId: "a", dueDate: "2027-01-08", appendNotes: "延期" },
+    { id: "o3", op: "updateTodo", todoId: "b", completed: true },
+    { id: "o4", op: "addProject", title: "指示の案件", category: "営業", dueDate: "2027-01-15", stages: [{ title: "見積" }] },
+    { id: "o5", op: "updateTodo", todoId: "nothing", dueDate: "2027-01-01" },
+  ]);
+  await writeFileIn(page, DIR, "koutei-inbox-20261227-090000.json", "```json\n" + first + "\n```");
   type T = { id: string; title: string; completed: boolean; dueDate?: string; notes?: string };
   const todos = () => readAll<T>(page, "todoTasks");
+  const projects = () => readAll<{ title: string }>(page, "projects");
   await expect.poll(async () => (await todos()).length).toBe(3);
   await expect.poll(async () => (await todos()).find((t) => t.id === "b")?.completed).toBe(true);
-  expect((await todos()).find((t) => t.id === "a")).toMatchObject({ dueDate: "2027-01-08", notes: "延期" });
+  expect((await todos()).find((t) => t.id === "a")?.dueDate).toBe("2027-01-08");
+  expect((await projects()).map((p) => p.title)).toEqual(["指示の案件"]);
   await expect.poll(() => readExported(page, "koutei-inbox-result.json")).toContain('"error"');
-  // 反映した内容は次の書き出しに載る
-  await expect.poll(() => readExported(page)).toContain("指示で追加");
+  await expect.poll(() => readExported(page, "koutei-一覧.md")).toContain("指示の案件");
 
-  // 同じidのまま置き直しても二度は反映しない
-  await writeInbox(page, DIR, { operations: [{ id: "o1", type: "add", title: "指示で追加", dueDate: "2026-12-28" }] });
+  // 同じidは別のファイルに書いても二度は反映しない
+  await writeFileIn(page, DIR, "koutei-inbox-20261227-100000.json", update([{ id: "o1", op: "addTodo", list: "仕事", title: "別名" }]));
   await page.waitForTimeout(1500);
   expect((await todos()).length).toBe(3);
 
   // 通知の「元に戻す」で取り消せる
   await page.getByRole("button", { name: "元に戻す" }).first().click();
   await expect.poll(async () => (await todos()).length).toBe(2);
+  await expect.poll(async () => (await projects()).length).toBe(0);
   expect((await todos()).find((t) => t.id === "a")?.dueDate).toBe("2026-12-20");
   expect((await todos()).find((t) => t.id === "b")?.completed).toBe(false);
 });

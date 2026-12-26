@@ -2,7 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 import { db } from "./db";
-import { AUTO_SPEC_FILE, AUTO_SPEC_TEXT } from "./autoExportSpec";
+import { AUTO_OPERATIONS_FILE, AUTO_SPEC_FILE, AUTO_SPEC_TEXT } from "./autoExportSpec";
+import { AUTO_LIST_FILE, buildListMarkdown } from "./autoExportList";
+import { loadSnapshot, loadSpec } from "@/components/ai/aiData";
 import { todayStr } from "./time";
 import {
   AUTO_EXPORT_ALL_FILE,
@@ -170,9 +172,19 @@ async function exportNow(): Promise<"written" | "empty"> {
   if (dailyTasks.length + todoTasks.length + projects.length + recordsCount + masterCount === 0) return "empty";
   const now = Date.now();
   const nowSnap = buildNowSnapshot({ dailyTasks, todoTasks, projects }, todayStr(), now);
-  await writeFile(dir, AUTO_EXPORT_NOW_FILE, [JSON.stringify(nowSnap, stripBlobs, 2)]);
+  // 指示に使うIDは、段階・サブタスクまで含むsnapshotに入れる。注意書きは末尾に置く
+  const { _notice, ...body } = nowSnap;
+  await writeFile(dir, AUTO_EXPORT_NOW_FILE, [JSON.stringify({ ...body, snapshot: await loadSnapshot(), _notice }, stripBlobs, 2)]);
+  await writeFile(dir, AUTO_LIST_FILE, [buildListMarkdown(nowSnap, new Date(now))]);
   await writeFile(dir, AUTO_EXPORT_ALL_FILE, await buildAllParts());
   await writeFile(dir, AUTO_SPEC_FILE, [AUTO_SPEC_TEXT]);
+  // 操作の一覧はアプリに同梱の仕様(public/progress-sync-spec.md)。読めない時は前のファイルのまま
+  try {
+    const note = "> この連携フォルダでは、指示は確認画面なしで自動反映されます。書き方は " + AUTO_SPEC_FILE + " が優先です。\n\n";
+    await writeFile(dir, AUTO_OPERATIONS_FILE, [note, await loadSpec()]);
+  } catch {
+    /* 同梱の仕様が読めなくても、データの書き出しは続ける */
+  }
   await db.settings.put({ key: LAST_KEY, value: String(now) });
   publish({ lastAt: now });
   return "written";
