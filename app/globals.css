@@ -6433,3 +6433,181 @@ html[data-home-layout="akari"] .akari-stamp-close {
 html[data-home-layout="akari"] .today-weekday-compare {
   display: none;
 }
+
+/* ══ ToDo一覧の見た目(TodoSection の data-look) ══
+   classic(今のまま)には何も当てない。calm=色を整える / title=件名を先に、の2案で、
+   赤は「期日を過ぎた」だけに使い、対応中は青、返事待ちと本日は琥珀に分ける */
+[data-look="calm"],
+[data-look="title"] {
+  --doing-rgb: 132 176 220;
+}
+/* 対応中の札: 期限切れと同じ赤だったのを青へ */
+[data-look]:not([data-look="classic"]) .todo-row[data-status="doing"] .chip[data-status-chip] {
+  border-color: rgb(var(--doing-rgb) / 0.5);
+  background-color: rgb(var(--doing-rgb) / 0.14);
+  color: rgb(var(--doing-rgb));
+}
+/* 重要の印: 赤をやめ、明るい星と少し濃い丸で示す */
+[data-look]:not([data-look="classic"]) .todo-star {
+  color: rgb(var(--cream-rgb));
+}
+[data-look]:not([data-look="classic"]) .todo-check > .border-alert {
+  border-color: rgb(var(--cream-rgb) / 0.85);
+}
+/* 件名・サブタスクの文字と、押す所を少し大きく */
+[data-look]:not([data-look="classic"]) .todo-title {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+[data-look]:not([data-look="classic"]) .sub-title {
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+[data-look]:not([data-look="classic"]) .sub-check {
+  position: relative;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+[data-look]:not([data-look="classic"]) .sub-check::after {
+  content: "";
+  position: absolute;
+  inset: -0.7rem;
+}
+/* まだ何も入っていない入力欄(対応状況なし・年/月/日・添付)は、触る時だけ出す */
+[data-look]:not([data-look="classic"]) .sub-row {
+  position: relative;
+}
+[data-look]:not([data-look="classic"]) .sub-controls [data-empty] {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+[data-look]:not([data-look="classic"]) .sub-row:hover .sub-controls [data-empty],
+[data-look]:not([data-look="classic"]) .sub-row:focus-within .sub-controls [data-empty] {
+  opacity: 1;
+}
+/* 何も入っていないサブタスクは1行に収め、入力欄は行の右側に重ねて出す(行の高さが動かない) */
+[data-look]:not([data-look="classic"]) .sub-row[data-bare] .sub-controls {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 2.5rem;
+  margin: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+[data-look]:not([data-look="classic"]) .sub-row[data-bare]:hover .sub-controls,
+[data-look]:not([data-look="classic"]) .sub-row[data-bare]:focus-within .sub-controls {
+  pointer-events: auto;
+  opacity: 1;
+}
+/* 指で使う画面には「重ねた時」が無い。件名を押して入力に入った時だけ、行の下に出す */
+@media (hover: none) {
+  [data-look]:not([data-look="classic"]) .sub-row:not(:focus-within) .sub-controls [data-empty],
+  [data-look]:not([data-look="classic"]) .sub-row[data-bare]:not(:focus-within) .sub-controls {
+    display: none;
+  }
+  [data-look]:not([data-look="classic"]) .sub-row[data-bare]:focus-within .sub-controls {
+    position: static;
+    margin-top: 0.25rem;
+  }
+}
+/* サブタスクの本日期限も、期限切れの赤と分けて琥珀に */
+[data-look]:not([data-look="classic"]) .sub-row[data-due="today"] .sub-controls .text-alert {
+  color: rgb(var(--caution-rgb));
+}
+/* 期限切れの一覧: 枠まで赤いと全部が警報に見えるので、赤は日付だけにする */
+[data-look]:not([data-look="classic"]) .overdue-row {
+  min-height: 3rem;
+  border-color: rgb(var(--cream-rgb) / 0.12);
+  background-color: rgb(var(--cream-rgb) / 0.03);
+}
+[data-look]:not([data-look="classic"]) .overdue-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+[data-look]:not([data-look="classic"]) [data-group="recurring"] .overdue-date,
+[data-look]:not([data-look="classic"]) [data-group="hold"] .overdue-date {
+  color: rgb(var(--cream-rgb) / 0.6);
+}
+/* 完了を押した時: 印が付き、行が右へ少し流れて消える */
+[data-look]:not([data-look="classic"]) [data-leaving] {
+  opacity: 0;
+  transform: translateX(10px);
+  transition: opacity 180ms ease-in 140ms, transform 180ms ease-in 140ms;
+}
+
+/* ── 案B 件名を先に: 件名を1行目に大きく、状況・客先・期日は2行目へ。枠の入れ子をやめて縦に詰める ── */
+[data-look="title"] .todo-island {
+  --edge: var(--cream-rgb) / 0.18;
+  padding: 0.375rem 0.625rem 0.5rem 0.875rem;
+  border-color: rgb(var(--cream-rgb) / 0.12);
+  box-shadow: inset 4px 0 0 rgb(var(--edge));
+}
+[data-look="title"] .todo-island:has(.todo-row[data-status="doing"]) {
+  --edge: var(--doing-rgb);
+}
+[data-look="title"] .todo-island:has(.todo-row[data-status="waiting"]) {
+  --edge: var(--caution-rgb);
+}
+[data-look="title"] .todo-island:has(.todo-row[data-due="overdue"]) {
+  --edge: var(--alert-rgb);
+}
+[data-look="title"] .todo-row {
+  padding: 0.375rem 0.25rem;
+  border-color: transparent;
+  background-color: transparent;
+}
+[data-look="title"] .todo-row-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+[data-look="title"] .todo-row-body > div {
+  display: contents;
+}
+[data-look="title"] .todo-title {
+  order: -2;
+  flex-basis: 100%;
+}
+[data-look="title"] .todo-action {
+  order: -1;
+  flex-basis: 100%;
+}
+[data-look="title"] .todo-row .chip,
+[data-look="title"] .todo-row .chip[data-size="lg"] {
+  height: 1.375rem;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+}
+[data-look="title"] .sub-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.5rem;
+  margin-top: 0;
+  padding: 0.375rem 0.25rem;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  border-color: rgb(var(--cream-rgb) / 0.08);
+  background-color: transparent;
+  box-shadow: none;
+}
+[data-look="title"] .sub-row > div:first-child {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+[data-look="title"] .sub-row .sub-controls {
+  margin-top: 0;
+}
+[data-look="title"] .overdue-row {
+  box-shadow: inset 4px 0 0 rgb(var(--alert-rgb));
+}
+[data-look="title"] [data-group="waiting"] .overdue-row {
+  box-shadow: inset 4px 0 0 rgb(var(--caution-rgb));
+}
+[data-look="title"] [data-group="recurring"] .overdue-row,
+[data-look="title"] [data-group="hold"] .overdue-row {
+  box-shadow: inset 4px 0 0 rgb(var(--cream-rgb) / 0.2);
+}

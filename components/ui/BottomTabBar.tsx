@@ -14,6 +14,8 @@ export interface BottomTabBarItem {
   icon: string;
   label: string;
   count?: number;
+  /** 件数の丸の色。省略時は警告色(期限切れなど、急ぐもの)。急がない件数まで赤くすると本当の警告が埋もれる */
+  tone?: "alert" | "caution" | "plain";
   badge?: boolean;
   badgeTitle?: string;
   // trueの場合、adaptiveEmphasis設定がONなら見た目を強調する(例: 実際に計測中の時だけ「実行中」タブを目立たせる)
@@ -46,6 +48,13 @@ export interface BottomTabBarRunning {
   onPause?: () => void;
   onFinish?: () => void;
 }
+
+const BADGE_TONE_CLASS = {
+  alert: "bg-alert text-ink",
+  caution: "bg-caution text-ink",
+  // 地の色の上に置いてからクリームを薄く重ねる(下のアイコンの線が透けないように)
+  plain: "bg-panel text-cream ring-1 ring-cream/40",
+} as const;
 
 function RunningStrip({ running }: { running: BottomTabBarRunning }) {
   const overrun = !!running.overrun;
@@ -286,7 +295,7 @@ export default function BottomTabBar({
                 <span className="relative text-lg leading-none">
                   <Icon emoji={it.icon} />
                   {it.count !== undefined && it.count > 0 && (
-                    <span key={countKey(it)} className={`${bumped(it) ? "count-bump " : ""}absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-alert px-1 text-[9px] font-bold tabular-nums text-ink`}>
+                    <span key={countKey(it)} className={`${bumped(it) ? "count-bump " : ""}absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums ${BADGE_TONE_CLASS[it.tone ?? "alert"]}`}>
                       {it.count}
                     </span>
                   )}

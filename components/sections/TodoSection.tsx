@@ -118,7 +118,54 @@ type TodoSortMode = "manual" | "category" | "title" | "customer" | "dueDate" | "
 
 // タスク1件分の「島」。一覧全体が既にpanelで囲まれているため、島にpanelをそのまま使うと
 // 背景と同じ色になって境目が見えない。cream側へ一段持ち上げて、囲いの中でも浮いて見せる
-const TASK_ISLAND_CLASS = "rounded-2xl border border-cream/20 bg-cream/[0.05] p-3 shadow-panel";
+const TASK_ISLAND_CLASS = "todo-island rounded-2xl border border-cream/20 bg-cream/[0.05] p-3 shadow-panel";
+
+type TodoLook = "classic" | "calm" | "title";
+
+// 見た目の試し比べ。同じデータのまま、その場で切り替えて見比べる(どれにするか決まったら外す)
+function TodoLookSwitch({ look, onChange }: { look: TodoLook; onChange: (v: string) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="todo-look-switch">
+      <span className="text-xs text-cream/60">見た目の試し</span>
+      <div className="seg">
+        {(
+          [
+            ["classic", "今のまま"],
+            ["calm", "案A 色を整える"],
+            ["title", "案B 件名を先に"],
+          ] as const
+        ).map(([key, label]) => (
+          <button key={key} type="button" aria-pressed={look === key} onClick={() => onChange(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// 完了を押した時、丸に印が付いて行が静かに消えてから実際に完了にする(見た目の案A・案Bだけ)。
+// 確認の窓が開いて完了にならなかった時は、すぐ元の姿に戻る
+function useLeavingComplete(onComplete: () => void, enabled: boolean): { leaving: boolean; complete: () => void } {
+  const [leaving, setLeaving] = useState(false);
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+  function complete() {
+    if (!enabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return onComplete();
+    if (leaving) return;
+    setLeaving(true);
+    timers.current = [window.setTimeout(onComplete, 320), window.setTimeout(() => setLeaving(false), 700)];
+  }
+  return { leaving, complete };
+}
+
+function CheckMark() {
+  return (
+    <svg className="todo-check-mark h-3.5 w-3.5" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+    </svg>
+  );
+}
 
 // 一覧のサブタスク行の「⋯」と、サブタスクの塊の末尾の「+ サブタスク」から行う操作
 interface SubtaskActions {
@@ -539,6 +586,9 @@ export default function TodoSection({
     }
     return items;
   }, [topLevelTasks, subtasksByParent, today]);
+
+  const [lookStr, setLook] = useSetting("todo.look", "classic");
+  const look: TodoLook = lookStr === "calm" || lookStr === "title" ? lookStr : "classic";
 
   // タブに出す「期限切れ」の件数。定期の押し忘れは遅れではないので数えず、一覧の中で別に見せる
   const todoById = useMemo(() => new Map((allTasks ?? []).map((t) => [t.id, t])), [allTasks]);
@@ -1750,7 +1800,9 @@ export default function TodoSection({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    // data-look: 一覧の見た目(classic=今のまま / calm=色を整える / title=件名を先に)。違いは globals.css の [data-look] だけに置く
+    <div className="flex flex-col gap-4" data-look={look}>
+      <TodoLookSwitch look={look} onChange={setLook} />
       {/* 表示の切り替え(マイデイ・重要・リスト…)。スマホでは何段にも折り返してタスクが下へ押し出されて
           いたので、狭い画面では1行の横スクロールにする */}
       <div className="scroll-fade-right -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap [&>*]:shrink-0 [&_button]:whitespace-nowrap">
@@ -2762,11 +2814,11 @@ export default function TodoSection({
       {bottomViewBar && (
         <BottomTabBar
           items={[
-            { key: "myday", icon: "☀", label: "マイデイ", count: mydayCount },
-            { key: "important", icon: "★", label: "重要", count: importantCount },
-            { key: "planned", icon: "📅", label: "期限日", count: plannedCount },
+            { key: "myday", icon: "☀", label: "マイデイ", count: mydayCount, tone: look === "classic" ? undefined : "plain" },
+            { key: "important", icon: "★", label: "重要", count: importantCount, tone: look === "classic" ? undefined : "plain" },
+            { key: "planned", icon: "📅", label: "期限日", count: plannedCount, tone: look === "classic" ? undefined : "plain" },
             { key: "overdue", icon: "⚠", label: "期限切れ", count: overdueCount },
-            { key: "waiting", icon: "⏳", label: "返事待ち", count: waitingTasks.length },
+            { key: "waiting", icon: "⏳", label: "返事待ち", count: waitingTasks.length, tone: look === "classic" ? undefined : "caution" },
           ]}
           activeKey={view}
           onSelect={(k) => setView(k as ViewKey)}
@@ -2974,7 +3026,6 @@ function OverdueBulkList({
   onOpenDetail: (id: string) => void;
 }) {
   const allSelected = tasks.length > 0 && tasks.every((t) => selectedIds.has(t.id));
-  const { themedMode, wordingThemedMode } = useVisualMode();
   const [selecting, setSelecting] = useState(false);
   // 保留は動かないと決めたものなので、最初は畳んでおく
   const [folded, setFolded] = useState<Set<OverdueGroupKey>>(new Set<OverdueGroupKey>(["hold"]));
@@ -3007,72 +3058,20 @@ function OverdueBulkList({
     setSelecting(!selecting);
   }
 
-  const renderRow = (task: TodoTask) => {
-    const daysOverdue = task.dueDate ? daysBetweenDateStrs(task.dueDate, today) : null;
-    const tag = tagOf(task);
-    return (
-      <div
-        key={task.id}
-        data-testid="overdue-row"
-        className={`flex items-center gap-3 rounded-lg border border-alert/30 bg-alert/5 px-3 py-2 ${
-          themedMode ? cardOverrunClass(themedMode) : ""
-        }`}
-      >
-        {selecting ? (
-          <button
-            onClick={() => onToggleSelect(task.id)}
-            aria-label="選択"
-            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 text-xs ${
-              selectedIds.has(task.id) ? "border-cream bg-cream text-ink" : "border-cream/40"
-            }`}
-          >
-            {selectedIds.has(task.id) ? "✓" : ""}
-          </button>
-        ) : (
-          // ほかの一覧と同じ完了の丸。押せる範囲だけ40pxに広げる(負の余白で行の高さは変えない)
-          <button
-            onClick={() => onComplete(task)}
-            aria-label="完了"
-            title={task.recurrence ? "済みにして次回の期日へ進める" : "完了にする"}
-            className="todo-check -my-2.5 -ml-2.5 -mr-2.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-          >
-            <span
-              className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${task.important ? "border-alert" : "border-cream/40"}`}
-            />
-          </button>
-        )}
-        <button className="min-w-0 flex-1 text-left" onClick={() => onOpenDetail(task.id)}>
-          {task.parentTaskId && (
-            <div className="truncate text-[10px] text-cream/40">
-              └ {parentTitleById.get(task.parentTaskId) ?? "親タスク"}のサブタスク
-            </div>
-          )}
-          <div className="truncate text-sm text-cream">{task.title}</div>
-          <div className="flex flex-wrap items-center gap-2 text-[10px] text-cream/50">
-            {tag && <span>{tag}</span>}
-            {task.category && <span>{task.category}</span>}
-            {task.customer && <span>{task.customer}</span>}
-          </div>
-        </button>
-        <div className={`shrink-0 text-right text-xs font-bold ${themedMode ? emphasisTextClass(themedMode) : "text-alert"}`}>
-          {task.dueDate ? formatDateJp(task.dueDate) : ""}
-          {daysOverdue !== null && daysOverdue > 0 && (
-            <div className={`text-xs ${themedMode ? "overrun-flicker" : ""}`}>
-              {wordingThemedMode === "va11halla"
-                ? `${daysOverdue}日 オーダー未処理`
-                : wordingThemedMode === "persona5"
-                  ? `${daysOverdue}日 未接触の標的`
-                  : wordingThemedMode === "natsuyasumi"
-                    ? `日記が${daysOverdue}日分たまってます`
-                    : wordingThemedMode === "lobotomy"
-                        ? `${daysOverdue}日 業務逸脱`
-                        : `${daysOverdue}日超過`}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  };
+  const renderRow = (task: TodoTask) => (
+    <OverdueRow
+      key={task.id}
+      task={task}
+      today={today}
+      tag={tagOf(task)}
+      parentTitle={task.parentTaskId ? (parentTitleById.get(task.parentTaskId) ?? "親タスク") : undefined}
+      selecting={selecting}
+      selected={selectedIds.has(task.id)}
+      onToggleSelect={() => onToggleSelect(task.id)}
+      onComplete={() => onComplete(task)}
+      onOpenDetail={() => onOpenDetail(task.id)}
+    />
+  );
 
   return (
     <div className="space-y-3">
@@ -3142,7 +3141,7 @@ function OverdueBulkList({
           // 選んでいる間は、畳んだ中に選んだものが隠れないように開いておく
           const open = selecting || !folded.has(g.key);
           return (
-            <section key={g.key} className="space-y-1.5" data-testid={`overdue-group-${g.key}`}>
+            <section key={g.key} className="space-y-1.5" data-group={g.key} data-testid={`overdue-group-${g.key}`}>
               <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
                 <button
                   className="text-xs font-bold text-cream/70 hover:text-cream"
@@ -3178,6 +3177,96 @@ function OverdueBulkList({
           }}
         />
       )}
+    </div>
+  );
+}
+
+// 期限切れの1行。左の丸で完了、まとめて変更の間は選択の四角になる
+function OverdueRow({
+  task,
+  today,
+  tag,
+  parentTitle,
+  selecting,
+  selected,
+  onToggleSelect,
+  onComplete,
+  onOpenDetail,
+}: {
+  task: TodoTask;
+  today: string;
+  tag: string | undefined;
+  parentTitle: string | undefined;
+  selecting: boolean;
+  selected: boolean;
+  onToggleSelect: () => void;
+  onComplete: () => void;
+  onOpenDetail: () => void;
+}) {
+  const { themedMode, wordingThemedMode } = useVisualMode();
+  const [look] = useSetting("todo.look", "classic");
+  const { leaving, complete } = useLeavingComplete(onComplete, look !== "classic");
+  const daysOverdue = task.dueDate ? daysBetweenDateStrs(task.dueDate, today) : null;
+  return (
+    <div
+      data-testid="overdue-row"
+      data-leaving={leaving || undefined}
+      className={`overdue-row flex items-center gap-3 rounded-lg border border-alert/30 bg-alert/5 px-3 py-2 ${
+        themedMode ? cardOverrunClass(themedMode) : ""
+      }`}
+    >
+      {selecting ? (
+        <button
+          onClick={onToggleSelect}
+          aria-label="選択"
+          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 text-xs ${
+            selected ? "border-cream bg-cream text-ink" : "border-cream/40"
+          }`}
+        >
+          {selected ? "✓" : ""}
+        </button>
+      ) : (
+        // ほかの一覧と同じ完了の丸。押せる範囲だけ40pxに広げる(負の余白で行の高さは変えない)
+        <button
+          onClick={complete}
+          aria-label="完了"
+          title={task.recurrence ? "済みにして次回の期日へ進める" : "完了にする"}
+          className="todo-check -my-2.5 -ml-2.5 -mr-2.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+        >
+          <span
+            className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${
+              leaving ? "border-cream bg-cream text-ink" : task.important ? "border-alert" : "border-cream/40"
+            }`}
+          >
+            {leaving ? <CheckMark /> : null}
+          </span>
+        </button>
+      )}
+      <button className="min-w-0 flex-1 text-left" onClick={onOpenDetail}>
+        {parentTitle && <div className="truncate text-[10px] text-cream/40">└ {parentTitle}のサブタスク</div>}
+        <div className="overdue-title truncate text-sm text-cream">{task.title}</div>
+        <div className="flex flex-wrap items-center gap-2 text-[10px] text-cream/50">
+          {tag && <span>{tag}</span>}
+          {task.category && <span>{task.category}</span>}
+          {task.customer && <span>{task.customer}</span>}
+        </div>
+      </button>
+      <div className={`overdue-date shrink-0 text-right text-xs font-bold ${themedMode ? emphasisTextClass(themedMode) : "text-alert"}`}>
+        {task.dueDate ? formatDateJp(task.dueDate) : ""}
+        {daysOverdue !== null && daysOverdue > 0 && (
+          <div className={`text-xs ${themedMode ? "overrun-flicker" : ""}`}>
+            {wordingThemedMode === "va11halla"
+              ? `${daysOverdue}日 オーダー未処理`
+              : wordingThemedMode === "persona5"
+                ? `${daysOverdue}日 未接触の標的`
+                : wordingThemedMode === "natsuyasumi"
+                  ? `日記が${daysOverdue}日分たまってます`
+                  : wordingThemedMode === "lobotomy"
+                    ? `${daysOverdue}日 業務逸脱`
+                    : `${daysOverdue}日超過`}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -3297,7 +3386,9 @@ function SubtaskRow({
   const [subMailError, setSubMailError] = useState("");
   return (
     <div
-      className={`rounded-lg border border-cream/15 bg-cream/[0.025] px-2 py-1.5 transition-colors hover:border-cream/25 hover:bg-cream/[0.05] ${
+      data-due={subOverdue ? "overdue" : subDueToday ? "today" : undefined}
+      data-bare={(!sub.tag && !sub.dueDate && !sub.imageDataUrl && !sub.mailFileDataUrl && !subMailError && !showAttach) || undefined}
+      className={`sub-row rounded-lg border border-cream/15 bg-cream/[0.025] px-2 py-1.5 transition-colors hover:border-cream/25 hover:bg-cream/[0.05] ${
         sub.completed ? "opacity-50" : ""
       } ${subDueToday ? "ring-1 ring-alert/40" : ""}`}
     >
@@ -3316,7 +3407,7 @@ function SubtaskRow({
         <button
           onClick={() => onToggleSubtask(sub)}
           aria-label="完了"
-          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 text-[10px] ${
+          className={`sub-check flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 text-[10px] ${
             sub.completed ? "border-cream bg-cream text-ink" : "border-cream/40"
           }`}
         >
@@ -3327,7 +3418,7 @@ function SubtaskRow({
           defaultValue={sub.title}
           onBlur={(e) => onUpdateSubtaskTitle(sub, e.target.value)}
           onKeyDown={(e) => isSubmitEnter(e) && (e.target as HTMLInputElement).blur()}
-          className={`min-w-0 flex-1 bg-transparent text-xs text-cream focus:outline-none focus:ring-1 focus:ring-cream/30 ${
+          className={`sub-title min-w-0 flex-1 bg-transparent text-xs text-cream focus:outline-none focus:ring-1 focus:ring-cream/30 ${
             sub.completed ? "text-cream/40 line-through" : ""
           }`}
         />
@@ -3371,7 +3462,7 @@ function SubtaskRow({
       </div>
       {/* 対応状況・添付・期日を1行に収める(スマホで2行に折り返し、サブタスク1件で3行使っていた)。
           完了したサブタスクでは、もう触らないので出さない */}
-      <div className={`mt-1 flex-wrap items-center justify-end gap-1.5 ${sub.completed ? "hidden" : "flex"}`}>
+      <div className={`sub-controls mt-1 flex-wrap items-center justify-end gap-1.5 ${sub.completed ? "hidden" : "flex"}`}>
         {subDueToday && (
           <span className="shrink-0 rounded-full bg-alert/20 px-1 py-0.5 text-[9px] font-bold text-alert">本日</span>
         )}
@@ -3390,6 +3481,7 @@ function SubtaskRow({
           key={`tagselect-${sub.id}-${sub.tag ?? ""}`}
           value={sub.tag ?? ""}
           onChange={(e) => onUpdateSubtaskTag(sub, e.target.value)}
+          data-empty={!sub.tag || undefined}
           className={`w-[5.5rem] shrink-0 rounded border bg-transparent px-1 py-0.5 text-[11px] focus:outline-none sm:w-24 ${
             sub.tag
               ? "border-cream/30 bg-cream/10 font-bold text-cream/90 focus:border-cream/50"
@@ -3407,6 +3499,7 @@ function SubtaskRow({
         </select>
         <button
           onClick={() => (sub.imageDataUrl ? setSubImageExpanded(true) : subImageInputRef.current?.click())}
+          data-empty={(!sub.imageDataUrl && !showAttach) || undefined}
           // 付いていない添付の追加ボタンは、狭い画面では「📎」を押したときだけ出し、対応状況と期日を1行に収める
           className={`shrink-0 text-[11px] text-cream/40 hover:text-cream/70 ${sub.imageDataUrl || showAttach ? "" : "hidden sm:inline"}`}
           title={sub.imageDataUrl ? "画像を表示" : "画像を追加"}
@@ -3464,6 +3557,7 @@ function SubtaskRow({
         ) : (
           <button
             onClick={() => subMailInputRef.current?.click()}
+            data-empty={!showAttach || undefined}
             className={`shrink-0 text-[11px] text-cream/40 hover:text-cream/70 ${showAttach ? "" : "hidden sm:inline"}`}
             title="メールを添付 (.msg)"
           >
@@ -3476,7 +3570,8 @@ function SubtaskRow({
           type="date"
           defaultValue={sub.dueDate ?? ""}
           onChange={(e) => onUpdateSubtaskDueDate(sub, e.target.value)}
-          className={`w-[6.25rem] shrink-0 rounded border border-transparent bg-transparent px-0.5 text-[10px] focus:border-cream/20 focus:outline-none sm:w-[6.75rem] ${
+          data-empty={!sub.dueDate || undefined}
+          className={`sub-date w-[6.25rem] shrink-0 rounded border border-transparent bg-transparent px-0.5 text-[10px] focus:border-cream/20 focus:outline-none sm:w-[6.75rem] ${
             subOverdue || subDueToday ? "font-bold text-alert" : "text-cream/40"
           }`}
         />
@@ -3859,6 +3954,8 @@ function TaskRow({
   const postpones = task.completed ? null : todoPostpones(task, subtasks);
   const overdue = !task.completed && !!dueDate && dueDate < today;
   const dueToday = !task.completed && !!dueDate && dueDate === today;
+  const [look] = useSetting("todo.look", "classic");
+  const { leaving, complete } = useLeavingComplete(onToggleComplete, look !== "classic" && !task.completed);
   const doneCount = subtasks.filter((s) => s.completed).length;
   // 期日がなく重要でもない、長期間手つかずのタスクは経過日数に応じて徐々に色褪せさせる
   // (期日ベースの赤系警告とは重ならない範囲だけを対象にする、静かな気づきのための表現)
@@ -3886,7 +3983,7 @@ function TaskRow({
       className={`flex items-center gap-2 ${
         powerproMode
           ? "gap-2.5 rounded-xl border-y border-r border-cream/20 bg-cream/[0.04] py-2.5 pl-0 pr-3 shadow-sm transition-[opacity,filter,background-color,border-color] hover:border-cream/35 hover:bg-cream/[0.08]"
-          : "list-row-card"
+          : "list-row-card todo-row"
       } ${task.completed ? "opacity-50" : agingClass} ${
         overdue && themedMode ? cardOverrunClass(themedMode) : dueToday ? "ring-1 ring-caution/50" : ""
       }`}
@@ -3901,6 +3998,9 @@ function TaskRow({
             }
           : undefined
       }
+      data-due={overdue ? "overdue" : dueToday ? "today" : undefined}
+      data-status={waiting ? "waiting" : !!autoImportantTag && tag === autoImportantTag ? "doing" : undefined}
+      data-leaving={leaving || undefined}
     >
       {hayarigamiMode && (
         <SceneCanvas
@@ -3935,25 +4035,21 @@ function TaskRow({
       )}
       {/* 丸は20pxのまま、押せる範囲だけ40pxに広げる(負の余白で行の高さは変えない) */}
       <button
-        onClick={onToggleComplete}
+        onClick={complete}
         aria-label="完了"
         className="todo-check -my-2.5 -ml-2.5 -mr-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
       >
         <span
           className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${
-            task.completed ? "border-cream bg-cream text-ink" : task.important ? "border-alert" : "border-cream/40"
+            task.completed || leaving ? "border-cream bg-cream text-ink" : task.important ? "border-alert" : "border-cream/40"
           }`}
         >
           {/* 印は文字の✓ではなく線画にし、付いた瞬間に線で描かれる(todo-check-mark)。
               完了→未完了→完了で要素が作り直されるので、描く動きは「付けた時」だけ走る */}
-          {task.completed ? (
-            <svg className="todo-check-mark h-3.5 w-3.5" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4.5 10.5l3.5 3.5 7.5-8" />
-            </svg>
-          ) : null}
+          {task.completed || leaving ? <CheckMark /> : null}
         </span>
       </button>
-      <button className="min-w-0 flex-1 text-left" onClick={onOpenDetail}>
+      <button className="todo-row-body min-w-0 flex-1 text-left" onClick={onOpenDetail}>
         <div className="flex flex-wrap items-center gap-1.5">
           {hayarigamiMode && (
             <span className="rounded-full border border-cream/20 bg-cream/5 px-1.5 py-0.5 font-mono text-[10px] text-cream/45">
@@ -3984,6 +4080,7 @@ function TaskRow({
             <span
               className="chip"
               data-size="lg"
+              data-status-chip
               data-tone={!!autoImportantTag && tag === autoImportantTag ? "alert" : "strong"}
             >
               {tag}
@@ -4019,8 +4116,8 @@ function TaskRow({
               {task.customer}
             </span>
           )}
-          <span className={`text-[0.9375rem] leading-snug text-cream ${task.completed ? "line-through" : ""}`}>{task.title}</span>
-          {task.action && <span className="text-xs text-cream/50">→ {task.action}</span>}
+          <span className={`todo-title text-[0.9375rem] leading-snug text-cream ${task.completed ? "line-through" : ""}`}>{task.title}</span>
+          {task.action && <span className="todo-action text-xs text-cream/50">→ {task.action}</span>}
           {task.recurrence && !task.completed && <span className="text-xs text-cream/40">🔁</span>}
           {task.projectId && (
             <span className="text-xs text-cream/40" title="案件に反映済み">
@@ -4124,7 +4221,7 @@ function TaskRow({
       )}
       {!task.completed && <QuickDueButton task={task} />}
       <button onClick={onToggleImportant} aria-label="重要" className={`${ROW_ICON_HIT} -mr-2 text-lg`}>
-        {task.important ? <Icon emoji="★" filled className="text-alert" /> : <Icon emoji="☆" className="text-cream/30" />}
+        {task.important ? <Icon emoji="★" filled className="todo-star text-alert" /> : <Icon emoji="☆" className="text-cream/30" />}
       </button>
     </div>
   );
