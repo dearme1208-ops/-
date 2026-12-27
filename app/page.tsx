@@ -7,7 +7,6 @@ import { useLiveQuery } from "dexie-react-hooks";
 import TabNav, { TabDef } from "@/components/TabNav";
 import GroupedTabNav from "@/components/GroupedTabNav";
 import { db } from "@/lib/db";
-import { addTrialSample, isTrialHost } from "@/lib/trialSample";
 import { useSetting, useSettingLoaded } from "@/lib/settings";
 import { finishDailyTask } from "@/lib/tasks";
 import Modal from "@/components/ui/Modal";
@@ -176,12 +175,6 @@ export default function HomePage() {
   // 本日の作業には下部タブの左に打刻ボタンがある。本日の作業を独自の画面に差し替えるモードでは、
   // その「今日」の画面の右下に出す(他のタブでは一覧の操作ボタンに重なるので出さない)
   const showStampDock = !showMenu && active === "today" && !todaySectionShown;
-  // 試し用の版(この枝の置き場)だけ: 空なら架空の見本を入れ、最初からToDoタブを開く。本番に入れる時に外す
-  useEffect(() => {
-    if (!isTrialHost()) return;
-    setActive("todo");
-    void addTrialSample().then((added) => added && window.location.reload());
-  }, []);
   // ミニ表示の窓で作業名を押したら、本日の作業を前に出す(詳細はそこで開く)
   useEffect(() => {
     const on = (e: Event) => {

@@ -79,7 +79,6 @@ import GuideImportDialog from "@/components/sections/GuideImportDialog";
 import type { TreeNode, TreeNodeBadge } from "@/components/ui/TreeView";
 import PedigreeTable from "@/components/ui/PedigreeTable";
 import { showUndoToast } from "@/lib/toast";
-import { addTrialSample } from "@/lib/trialSample";
 import { completeTodosWithUndo, completeTodoWithUndo, completeTodoWithUndoToast } from "@/lib/progressActions";
 import { countOverdueExceptRecurring, groupOverdueTodos, HOLD_TAG, OVERDUE_GROUP_LABELS, type OverdueGroupKey } from "@/lib/overdueGroups";
 import { deleteProjectCascade } from "@/lib/projects";
@@ -121,36 +120,6 @@ type TodoSortMode = "manual" | "category" | "title" | "customer" | "dueDate" | "
 // 背景と同じ色になって境目が見えない。cream側へ一段持ち上げて、囲いの中でも浮いて見せる
 const TASK_ISLAND_CLASS = "todo-island rounded-2xl border border-cream/20 bg-cream/[0.05] p-3 shadow-panel";
 
-type TodoLook = "classic" | "calm" | "title";
-
-// 見た目の試し比べ。同じデータのまま、その場で切り替えて見比べる(どれにするか決まったら外す)
-function TodoLookSwitch({ look, onChange, empty }: { look: TodoLook; onChange: (v: string) => void; empty: boolean }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2" data-testid="todo-look-switch">
-      <span className="text-xs text-cream/60">見た目の試し</span>
-      <div className="seg">
-        {(
-          [
-            ["classic", "今のまま"],
-            ["calm", "案A 色を整える"],
-            ["title", "案B 件名を先に"],
-          ] as const
-        ).map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={look === key} onClick={() => onChange(key)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      {empty && (
-        <button className="btn-pill-outline text-xs" onClick={() => void addTrialSample().then(() => window.location.reload())}>
-          見本のデータを入れる
-        </button>
-      )}
-    </div>
-  );
-}
-
-// 完了を押した時、丸に印が付いて行が静かに消えてから実際に完了にする(見た目の案A・案Bだけ)。
 // 確認の窓が開いて完了にならなかった時は、すぐ元の姿に戻る
 function useLeavingComplete(onComplete: () => void, enabled: boolean): { leaving: boolean; complete: () => void } {
   const [leaving, setLeaving] = useState(false);
@@ -593,8 +562,6 @@ export default function TodoSection({
     return items;
   }, [topLevelTasks, subtasksByParent, today]);
 
-  const [lookStr, setLook] = useSetting("todo.look", "classic");
-  const look: TodoLook = lookStr === "calm" || lookStr === "title" ? lookStr : "classic";
 
   // タブに出す「期限切れ」の件数。定期の押し忘れは遅れではないので数えず、一覧の中で別に見せる
   const todoById = useMemo(() => new Map((allTasks ?? []).map((t) => [t.id, t])), [allTasks]);
@@ -1806,9 +1773,7 @@ export default function TodoSection({
   }
 
   return (
-    // data-look: 一覧の見た目(classic=今のまま / calm=色を整える / title=件名を先に)。違いは globals.css の [data-look] だけに置く
-    <div className="flex flex-col gap-4" data-look={look}>
-      <TodoLookSwitch look={look} onChange={setLook} empty={allTasks !== undefined && allTasks.length === 0} />
+    <div className="todo-section flex flex-col gap-4">
       {/* 表示の切り替え(マイデイ・重要・リスト…)。スマホでは何段にも折り返してタスクが下へ押し出されて
           いたので、狭い画面では1行の横スクロールにする */}
       <div className="scroll-fade-right -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap [&>*]:shrink-0 [&_button]:whitespace-nowrap">
@@ -2820,11 +2785,11 @@ export default function TodoSection({
       {bottomViewBar && (
         <BottomTabBar
           items={[
-            { key: "myday", icon: "☀", label: "マイデイ", count: mydayCount, tone: look === "classic" ? undefined : "plain" },
-            { key: "important", icon: "★", label: "重要", count: importantCount, tone: look === "classic" ? undefined : "plain" },
-            { key: "planned", icon: "📅", label: "期限日", count: plannedCount, tone: look === "classic" ? undefined : "plain" },
+            { key: "myday", icon: "☀", label: "マイデイ", count: mydayCount, tone: "plain" },
+            { key: "important", icon: "★", label: "重要", count: importantCount, tone: "plain" },
+            { key: "planned", icon: "📅", label: "期限日", count: plannedCount, tone: "plain" },
             { key: "overdue", icon: "⚠", label: "期限切れ", count: overdueCount },
-            { key: "waiting", icon: "⏳", label: "返事待ち", count: waitingTasks.length, tone: look === "classic" ? undefined : "caution" },
+            { key: "waiting", icon: "⏳", label: "返事待ち", count: waitingTasks.length, tone: "caution" },
           ]}
           activeKey={view}
           onSelect={(k) => setView(k as ViewKey)}
@@ -3210,8 +3175,7 @@ function OverdueRow({
   onOpenDetail: () => void;
 }) {
   const { themedMode, wordingThemedMode } = useVisualMode();
-  const [look] = useSetting("todo.look", "classic");
-  const { leaving, complete } = useLeavingComplete(onComplete, look !== "classic");
+  const { leaving, complete } = useLeavingComplete(onComplete, true);
   const daysOverdue = task.dueDate ? daysBetweenDateStrs(task.dueDate, today) : null;
   return (
     <div
@@ -3960,8 +3924,7 @@ function TaskRow({
   const postpones = task.completed ? null : todoPostpones(task, subtasks);
   const overdue = !task.completed && !!dueDate && dueDate < today;
   const dueToday = !task.completed && !!dueDate && dueDate === today;
-  const [look] = useSetting("todo.look", "classic");
-  const { leaving, complete } = useLeavingComplete(onToggleComplete, look !== "classic" && !task.completed);
+  const { leaving, complete } = useLeavingComplete(onToggleComplete, !task.completed);
   const doneCount = subtasks.filter((s) => s.completed).length;
   // 期日がなく重要でもない、長期間手つかずのタスクは経過日数に応じて徐々に色褪せさせる
   // (期日ベースの赤系警告とは重ならない範囲だけを対象にする、静かな気づきのための表現)
