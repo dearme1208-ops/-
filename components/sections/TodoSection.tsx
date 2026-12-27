@@ -81,7 +81,7 @@ import PedigreeTable from "@/components/ui/PedigreeTable";
 import { showUndoToast } from "@/lib/toast";
 import { addTrialSample } from "@/lib/trialSample";
 import { completeTodosWithUndo, completeTodoWithUndo, completeTodoWithUndoToast } from "@/lib/progressActions";
-import { countOverdueExceptRecurring, groupOverdueTodos, OVERDUE_GROUP_LABELS, type OverdueGroupKey } from "@/lib/overdueGroups";
+import { countOverdueExceptRecurring, groupOverdueTodos, HOLD_TAG, OVERDUE_GROUP_LABELS, type OverdueGroupKey } from "@/lib/overdueGroups";
 import { deleteProjectCascade } from "@/lib/projects";
 import BottomTabBar, { type TabBarStyle } from "@/components/ui/BottomTabBar";
 import { useRunningTaskStrip } from "@/lib/runningStrip";
@@ -4006,6 +4006,7 @@ function TaskRow({
       }
       data-due={overdue ? "overdue" : dueToday ? "today" : undefined}
       data-status={waiting ? "waiting" : !!autoImportantTag && tag === autoImportantTag ? "doing" : undefined}
+      data-quiet={!!task.recurrence || tag === HOLD_TAG || undefined}
       data-leaving={leaving || undefined}
     >
       {hayarigamiMode && (

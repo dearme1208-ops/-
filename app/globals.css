@@ -6474,6 +6474,10 @@ html[data-home-layout="akari"] .today-weekday-compare {
   position: absolute;
   inset: -0.7rem;
 }
+/* 1行目の札と2行目の期日の札がくっつかないように */
+[data-look="calm"] .todo-row-body > div + div {
+  margin-top: 0.25rem;
+}
 /* まだ何も入っていない入力欄(対応状況なし・年/月/日・添付)は、触る時だけ出す */
 [data-look]:not([data-look="classic"]) .sub-row {
   position: relative;
@@ -6550,13 +6554,23 @@ html[data-home-layout="akari"] .today-weekday-compare {
 [data-look="title"] .todo-island:has(.todo-row[data-status="waiting"]) {
   --edge: var(--caution-rgb);
 }
+[data-look="title"] .todo-island:has(.todo-row[data-due="today"]) {
+  --edge: var(--caution-rgb);
+}
 [data-look="title"] .todo-island:has(.todo-row[data-due="overdue"]) {
   --edge: var(--alert-rgb);
+}
+/* 定期の押し忘れと保留は、期日が過ぎていても急ぎの赤にしない(期限切れの一覧の分け方と同じ) */
+[data-look="title"] .todo-island:has(.todo-row[data-quiet]) {
+  --edge: var(--cream-rgb) / 0.18;
 }
 [data-look="title"] .todo-row {
   padding: 0.375rem 0.25rem;
   border-color: transparent;
   background-color: transparent;
+}
+[data-look="title"] .todo-row[data-due="today"] {
+  box-shadow: none;
 }
 [data-look="title"] .todo-row-body {
   display: flex;
@@ -6600,6 +6614,22 @@ html[data-home-layout="akari"] .today-weekday-compare {
 }
 [data-look="title"] .sub-row .sub-controls {
   margin-top: 0;
+}
+/* 広い画面では「⋯」を行の右端にそろえる(状況と期日が入った行だけ、⋯が途中に来ないように) */
+@media (min-width: 640px) {
+  [data-look="title"] .sub-row {
+    flex-wrap: nowrap;
+  }
+  [data-look="title"] .sub-row > div:first-child {
+    display: contents;
+  }
+  [data-look="title"] .sub-row > div:first-child > span {
+    order: 2;
+  }
+  [data-look="title"] .sub-row .sub-controls {
+    order: 1;
+    flex-shrink: 0;
+  }
 }
 [data-look="title"] .overdue-row {
   box-shadow: inset 4px 0 0 rgb(var(--alert-rgb));

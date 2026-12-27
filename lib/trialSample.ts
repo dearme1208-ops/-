@@ -14,7 +14,10 @@ const day = (offset: number): string => {
 };
 const ago = (days: number) => Date.now() - days * 86_400_000;
 
-export async function addTrialSample(): Promise<void> {
+export const isTrialHost = (): boolean => typeof window !== "undefined" && window.location.hostname.includes("overdue-inline-complete");
+
+/** 見本を入れたらtrue(既に何か入っていれば何もしない) */
+export async function addTrialSample(): Promise<boolean> {
   let order = 0;
   const t = (id: string, title: string, dueOffset: number | null, extra: Partial<TodoTask> = {}): TodoTask => ({
     id: `trial-${id}`,
@@ -49,9 +52,9 @@ export async function addTrialSample(): Promise<void> {
     t("r4", "月次の請求", -6, { recurrence: monthly, category: "定期業務", customer: "見本商事" }),
     t("r5", "在庫の確認", -5, { recurrence: daily, category: "定期業務" }),
   ];
-  await db.transaction("rw", db.todoLists, db.todoTasks, db.settings, async () => {
+  return db.transaction("rw", db.todoLists, db.todoTasks, db.settings, async () => {
     // 本物のデータがある所には決して混ぜない
-    if ((await db.todoTasks.count()) > 0) return;
+    if ((await db.todoTasks.count()) > 0) return false;
     await db.todoLists.put({ id: LIST_ID, title: "見本", order: 0, createdAt: Date.now() });
     await db.todoTasks.bulkPut(rows);
     await db.settings.bulkPut([
@@ -60,6 +63,11 @@ export async function addTrialSample(): Promise<void> {
       { key: "todo.showCompletedSubtasks", value: "false" },
       { key: "todo.reminderEnabled", value: "false" },
       { key: "todo.view", value: `list:${LIST_ID}` },
+      { key: "todo.look", value: "title" },
+      { key: "onboarding.completed", value: "true" },
+      { key: "ui.whatsNewSeen", value: "2026-10-07" },
+      { key: "backup.showNudge", value: "false" },
     ]);
+    return true;
   });
 }
