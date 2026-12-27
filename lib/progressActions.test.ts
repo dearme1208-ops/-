@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "./db";
-import { addProgressStepToToday, addProjectToToday, completeTodoWithUndo } from "./progressActions";
+import { addProgressStepToToday, addProjectToToday, completeTodosWithUndo, completeTodoWithUndo } from "./progressActions";
 import type { ProjectItem, TodoTask } from "./types";
 
 beforeEach(async () => {
@@ -83,5 +83,37 @@ describe("ToDoの完了と取り消し(completeTodoWithUndo)", () => {
     await db.todoTasks.update("t", { completedAt: 999 });
     await done!.undo();
     expect((await db.todoTasks.get("t"))!.completed).toBe(true);
+  });
+});
+
+describe("まとめて完了(completeTodosWithUndo)", () => {
+  it("定期は次回へ進み、残ったサブタスクも済み、元に戻すで全件が元どおりになる", async () => {
+    await db.todoTasks.bulkAdd([
+      todo("daily", { dueDate: "2026-11-20", recurrence: { type: "daily", interval: 1 } as TodoTask["recurrence"] }),
+      todo("dailySub", { parentTaskId: "daily", dueDate: "2026-11-20" }),
+      todo("one", { dueDate: "2026-11-21" }),
+      todo("oneSub", { parentTaskId: "one" }),
+      todo("other", { dueDate: "2026-11-21" }),
+    ]);
+    const pick = async () =>
+      (await db.todoTasks.orderBy("id").toArray()).map((t) => [t.id, t.completed, t.dueDate, t.completedAt ?? null]);
+    const before = await pick();
+    const targets = (await db.todoTasks.toArray()).filter((t) => ["daily", "dailySub", "one"].includes(t.id));
+    const done = await completeTodosWithUndo(targets, TODAY, { withOpenSubtasks: true });
+    expect(done).toMatchObject({ count: 3, recurringCount: 1 });
+    const get = (id: string) => db.todoTasks.get(id);
+    expect(await get("daily")).toMatchObject({ completed: false });
+    expect((await get("daily"))!.dueDate! > TODAY).toBe(true);
+    expect(await get("one")).toMatchObject({ completed: true });
+    expect(await get("oneSub")).toMatchObject({ completed: true });
+    expect(await get("other")).toMatchObject({ completed: false });
+    await done!.undo();
+    expect(await pick()).toEqual(before);
+  });
+
+  it("サブタスクも一緒に、を外すと親だけが済みになる", async () => {
+    await db.todoTasks.bulkAdd([todo("one"), todo("oneSub", { parentTaskId: "one" })]);
+    await completeTodosWithUndo([(await db.todoTasks.get("one"))!], TODAY, { withOpenSubtasks: false });
+    expect((await db.todoTasks.get("oneSub"))!.completed).toBe(false);
   });
 });

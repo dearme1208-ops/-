@@ -7,6 +7,8 @@ import { db } from "@/lib/db";
 import { daysBetweenDateStrs, formatHms } from "@/lib/time";
 import { useToday } from "@/lib/useToday";
 import { sendMiniCommand } from "@/lib/miniCommands";
+import { isRecurringTodo } from "@/lib/overdueGroups";
+import type { TodoTask } from "@/lib/types";
 import Icon from "@/components/ui/Icon";
 
 // ミニ表示。PCのChrome/Edgeの「ドキュメント ピクチャインピクチャ」で、ほかのウィンドウの上に
@@ -43,6 +45,8 @@ function copyLook(target: PipWindow) {
   target.document.body.className = document.body.className;
 }
 
+const NO_PARENTS = new Map<string, TodoTask>();
+
 function Stat({ n, label, tone }: { n: number; label: string; tone: "alert" | "caution" | "plain" }) {
   const color = n === 0 ? "text-cream/45" : tone === "alert" ? "text-alert" : tone === "caution" ? "text-caution" : "text-cream";
   return (
@@ -61,6 +65,11 @@ function MiniContent({ onOpenApp }: { onOpenApp: () => void }) {
     return () => window.clearInterval(id);
   }, []);
   const todos = useLiveQuery(() => db.todoTasks.filter((t) => !t.completed && !!t.dueDate).toArray(), []);
+  // 定期の押し忘れは「期限超過」に数えない(ToDoタブの「期限切れ」の件数と揃える)
+  const recurringParents = useLiveQuery(
+    async () => new Map((await db.todoTasks.filter((t) => !!t.recurrence).toArray()).map((t) => [t.id, t])),
+    []
+  );
   const running = useLiveQuery(
     async () => (await db.dailyTasks.where("date").equals(today).toArray()).find((t) => t.status === "running" && !t.isProvisional),
     [today]
@@ -70,7 +79,9 @@ function MiniContent({ onOpenApp }: { onOpenApp: () => void }) {
   let soon = 0;
   for (const t of todos ?? []) {
     const d = daysBetweenDateStrs(t.dueDate!, today);
-    if (d > 0) overdue++;
+    if (d > 0) {
+      if (!isRecurringTodo(t, recurringParents ?? NO_PARENTS)) overdue++;
+    }
     else if (d === 0) dueToday++;
     else if (d >= -7) soon++;
   }
