@@ -1,6 +1,7 @@
 import { AUTO_EXPORT_ALL_FILE, AUTO_EXPORT_NOTICE, AUTO_EXPORT_NOW_FILE } from "./autoExportData";
 import { AUTO_LIST_FILE } from "./autoExportList";
 import { AUTO_IMPORT_RESULT_FILE } from "./autoImportData";
+import { MAIL_STATS_FILE } from "./mailStats";
 
 export const AUTO_SPEC_FILE = "koutei-仕様書.md";
 export const AUTO_OPERATIONS_FILE = "koutei-操作一覧.md";
@@ -23,6 +24,7 @@ ${AUTO_EXPORT_NOTICE}
 | ${AUTO_OPERATIONS_FILE} | アプリ | 指示の操作の一覧と書き方 |
 | koutei-inbox-日時.json | **あなた** | ToDo・案件を更新する指示 |
 | ${AUTO_IMPORT_RESULT_FILE} | アプリ | 指示を処理した結果 |
+| ${MAIL_STATS_FILE} | 会社PCの集計 | メールの送信件数・文字数(「メールの記録」の画面が読むだけ) |
 
 ## 状況の変化を反映する手順
 1. ${AUTO_EXPORT_NOW_FILE} の snapshot を読み、対象のIDと today を確認する

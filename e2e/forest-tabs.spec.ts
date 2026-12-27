@@ -30,6 +30,7 @@ test("分類を選ぶとその中のタブが下段に並び、戻ってくる�
   await groupRow(page).filter({ hasText: "振り返り" }).click();
   expect(await labels(subRow(page))).toEqual([
     "日報・週報・月報",
+    "メールの記録",
     "集計・ランキング",
     "要注意リスト",
     "残業分析",

@@ -23,7 +23,7 @@ export const TAB_GROUPS: TabGroupDef[] = [
     key: "review",
     icon: "📊",
     label: "振り返り",
-    tabs: ["report", "aggregation", "attention", "overtime", "gantt", "charts", "heatmap", "yearlyChart", "observatory"],
+    tabs: ["report", "mailStats", "aggregation", "attention", "overtime", "gantt", "charts", "heatmap", "yearlyChart", "observatory"],
   },
   { key: "records", icon: "🗂", label: "記録・マスタ", shortLabel: "記録", tabs: ["records", "master", "homeMaster"] },
   { key: "settings", icon: "⚙", label: "設定", tabs: ["settings", "appearance", "link"] },
