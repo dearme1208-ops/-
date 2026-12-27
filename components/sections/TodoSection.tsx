@@ -79,6 +79,7 @@ import GuideImportDialog from "@/components/sections/GuideImportDialog";
 import type { TreeNode, TreeNodeBadge } from "@/components/ui/TreeView";
 import PedigreeTable from "@/components/ui/PedigreeTable";
 import { showUndoToast } from "@/lib/toast";
+import { addTrialSample } from "@/lib/trialSample";
 import { completeTodosWithUndo, completeTodoWithUndo, completeTodoWithUndoToast } from "@/lib/progressActions";
 import { countOverdueExceptRecurring, groupOverdueTodos, OVERDUE_GROUP_LABELS, type OverdueGroupKey } from "@/lib/overdueGroups";
 import { deleteProjectCascade } from "@/lib/projects";
@@ -123,7 +124,7 @@ const TASK_ISLAND_CLASS = "todo-island rounded-2xl border border-cream/20 bg-cre
 type TodoLook = "classic" | "calm" | "title";
 
 // 見た目の試し比べ。同じデータのまま、その場で切り替えて見比べる(どれにするか決まったら外す)
-function TodoLookSwitch({ look, onChange }: { look: TodoLook; onChange: (v: string) => void }) {
+function TodoLookSwitch({ look, onChange, empty }: { look: TodoLook; onChange: (v: string) => void; empty: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="todo-look-switch">
       <span className="text-xs text-cream/60">見た目の試し</span>
@@ -140,6 +141,11 @@ function TodoLookSwitch({ look, onChange }: { look: TodoLook; onChange: (v: stri
           </button>
         ))}
       </div>
+      {empty && (
+        <button className="btn-pill-outline text-xs" onClick={() => void addTrialSample().then(() => window.location.reload())}>
+          見本のデータを入れる
+        </button>
+      )}
     </div>
   );
 }
@@ -1802,7 +1808,7 @@ export default function TodoSection({
   return (
     // data-look: 一覧の見た目(classic=今のまま / calm=色を整える / title=件名を先に)。違いは globals.css の [data-look] だけに置く
     <div className="flex flex-col gap-4" data-look={look}>
-      <TodoLookSwitch look={look} onChange={setLook} />
+      <TodoLookSwitch look={look} onChange={setLook} empty={allTasks !== undefined && allTasks.length === 0} />
       {/* 表示の切り替え(マイデイ・重要・リスト…)。スマホでは何段にも折り返してタスクが下へ押し出されて
           いたので、狭い画面では1行の横スクロールにする */}
       <div className="scroll-fade-right -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap [&>*]:shrink-0 [&_button]:whitespace-nowrap">
