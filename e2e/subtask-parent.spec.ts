@@ -107,7 +107,7 @@ test("完了した業務から「新しく開始」しても、案件・段階�
 test.describe("スクロールで親タスクが画面外に出ても、何のサブタスクか分かる", () => {
   const many = () => [
     { id: "p", listId: "l1", title: "8~9 花丸高校", important: false, completed: false, order: 0, createdAt: 0, boardX: 20, boardY: 20 },
-    ...Array.from({ length: 12 }, (_, i) => ({
+    ...Array.from({ length: 30 }, (_, i) => ({
       id: `s${i}`,
       listId: "l1",
       parentTaskId: "p",
