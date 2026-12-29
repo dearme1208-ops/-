@@ -6503,8 +6503,9 @@ html[data-home-layout="akari"] .today-weekday-compare {
   pointer-events: auto;
   opacity: 1;
 }
-/* 指で使う画面には「重ねた時」が無い。件名を押して入力に入った時だけ、行の下に出す */
-@media (hover: none) {
+/* 指で使う画面には「重ねた時」が無い。狭い窓では右に重ねると件名や次の行にかぶる。
+   どちらも、件名を押して入力に入った時だけ、行の下に出す */
+@media (hover: none), (max-width: 640px) {
   .todo-section .sub-row:not(:focus-within) .sub-controls [data-empty],
   .todo-section .sub-row[data-bare]:not(:focus-within) .sub-controls {
     display: none;
