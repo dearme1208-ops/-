@@ -85,6 +85,7 @@ const TodoFocusPanel = dynamic(() => import("@/components/modes/TodoFocusPanel")
 const QuickStampDock = dynamic(() => import("@/components/QuickStampDock"), { ssr: false });
 const UnifiedBoardSection = dynamic(() => import("@/components/sections/UnifiedBoardSection"), { ssr: false });
 const OriginSheetSection = dynamic(() => import("@/components/sections/OriginSheetSection"), { ssr: false });
+const MailStatsSection = dynamic(() => import("@/components/sections/MailStatsSection"), { ssr: false });
 const ObservatorySection = dynamic(() => import("@/components/sections/ObservatorySection"), { ssr: false });
 
 // 並び順の唯一の情報源。ラベルはPLAIN_TAB_LABELS(lib/theme.ts)を共通の
@@ -103,6 +104,7 @@ const TAB_ORDER: TabKey[] = [
   "attention",
   "overtime",
   "yearlyChart",
+  "mailStats",
   "mandala",
   "memo",
   "board",
@@ -481,6 +483,7 @@ export default function HomePage() {
       {active === "attention" && <AttentionSection />}
       {active === "overtime" && <OvertimeSection />}
       {active === "yearlyChart" && <YearlyChartSection />}
+      {active === "mailStats" && <MailStatsSection />}
       {active === "mandala" && (
         <MandalaSection
           onOpenTodoDetail={(taskId) => {

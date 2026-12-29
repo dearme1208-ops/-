@@ -79,7 +79,8 @@ import GuideImportDialog from "@/components/sections/GuideImportDialog";
 import type { TreeNode, TreeNodeBadge } from "@/components/ui/TreeView";
 import PedigreeTable from "@/components/ui/PedigreeTable";
 import { showUndoToast } from "@/lib/toast";
-import { completeTodoWithUndo, completeTodoWithUndoToast } from "@/lib/progressActions";
+import { completeTodosWithUndo, completeTodoWithUndo, completeTodoWithUndoToast } from "@/lib/progressActions";
+import { countOverdueExceptRecurring, groupOverdueTodos, HOLD_TAG, OVERDUE_GROUP_LABELS, type OverdueGroupKey } from "@/lib/overdueGroups";
 import { deleteProjectCascade } from "@/lib/projects";
 import BottomTabBar, { type TabBarStyle } from "@/components/ui/BottomTabBar";
 import { useRunningTaskStrip } from "@/lib/runningStrip";
@@ -117,7 +118,29 @@ type TodoSortMode = "manual" | "category" | "title" | "customer" | "dueDate" | "
 
 // タスク1件分の「島」。一覧全体が既にpanelで囲まれているため、島にpanelをそのまま使うと
 // 背景と同じ色になって境目が見えない。cream側へ一段持ち上げて、囲いの中でも浮いて見せる
-const TASK_ISLAND_CLASS = "rounded-2xl border border-cream/20 bg-cream/[0.05] p-3 shadow-panel";
+const TASK_ISLAND_CLASS = "todo-island rounded-2xl border border-cream/20 bg-cream/[0.05] p-3 shadow-panel";
+
+// 確認の窓が開いて完了にならなかった時は、すぐ元の姿に戻る
+function useLeavingComplete(onComplete: () => void, enabled: boolean): { leaving: boolean; complete: () => void } {
+  const [leaving, setLeaving] = useState(false);
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+  function complete() {
+    if (!enabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return onComplete();
+    if (leaving) return;
+    setLeaving(true);
+    timers.current = [window.setTimeout(onComplete, 320), window.setTimeout(() => setLeaving(false), 700)];
+  }
+  return { leaving, complete };
+}
+
+function CheckMark() {
+  return (
+    <svg className="todo-check-mark h-3.5 w-3.5" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+    </svg>
+  );
+}
 
 // 一覧のサブタスク行の「⋯」と、サブタスクの塊の末尾の「+ サブタスク」から行う操作
 interface SubtaskActions {
@@ -539,6 +562,11 @@ export default function TodoSection({
     return items;
   }, [topLevelTasks, subtasksByParent, today]);
 
+
+  // タブに出す「期限切れ」の件数。定期の押し忘れは遅れではないので数えず、一覧の中で別に見せる
+  const todoById = useMemo(() => new Map((allTasks ?? []).map((t) => [t.id, t])), [allTasks]);
+  const overdueCount = useMemo(() => countOverdueExceptRecurring(overdueTasks, todoById), [overdueTasks, todoById]);
+
   // 相手の返事待ち(設定で選んだ対応状況)の未完了ToDo。長く待たされているものほど上に出す
   // (その状況になった日時の記録が無い、機能追加前から付いていた印のものは末尾)
   const { waitingTags, nudgeDays } = useWaitingSettings();
@@ -609,6 +637,16 @@ export default function TodoSection({
   }
   function clearOverdueSelection() {
     setSelectedOverdueIds(new Set());
+  }
+
+  // 期限切れの一覧から、選んだものをまとめて完了にする。間違えて押しても1回で全件戻せるようにする
+  async function completeOverdueBulk(tasks: TodoTask[], withOpenSubtasks: boolean) {
+    const done = await completeTodosWithUndo(tasks, today, { withOpenSubtasks });
+    if (!done) return;
+    setSelectedOverdueIds(new Set());
+    const note =
+      done.recurringCount === 0 ? "" : done.recurringCount === done.count ? "（次回の期日へ進めました）" : `（定期の${done.recurringCount}件は次回の期日へ）`;
+    showUndoToast(`${done.count}件をまとめて完了にしました${note}`, () => void done.undo());
   }
 
   // 選択中のタスクの期日を、指定した日付にまとめて変更する（一括/選択どちらもこの1つの仕組みで対応）
@@ -1735,7 +1773,7 @@ export default function TodoSection({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="todo-section flex flex-col gap-4">
       {/* 表示の切り替え(マイデイ・重要・リスト…)。スマホでは何段にも折り返してタスクが下へ押し出されて
           いたので、狭い画面では1行の横スクロールにする */}
       <div className="scroll-fade-right -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap [&>*]:shrink-0 [&_button]:whitespace-nowrap">
@@ -1758,7 +1796,7 @@ export default function TodoSection({
             onClick={() => setView("overdue")}
             className={view === "overdue" ? "btn-pill px-3.5 py-1.5 text-xs" : "btn-pill-outline px-3.5 py-1.5 text-xs"}
           >
-            <Icon emoji="⚠" /> 期限切れ{overdueTasks.length > 0 && `（${overdueTasks.length}）`}
+            <Icon emoji="⚠" /> 期限切れ{overdueCount > 0 && `（${overdueCount}）`}
           </button>
         )}
         {!bottomViewBar && (
@@ -2510,6 +2548,11 @@ export default function TodoSection({
             parentTitleById={parentTitleById}
             subtasksByParent={subtasksByParent}
             tagOptions={tagOptions}
+            todoById={todoById}
+            waitingTags={waitingTags}
+            grouped={!searchActive}
+            onComplete={(task) => void toggleComplete(task)}
+            onCompleteBulk={completeOverdueBulk}
             selectedIds={selectedOverdueIds}
             onToggleSelect={toggleOverdueSelect}
             onSelectAll={selectAllOverdue}
@@ -2742,11 +2785,11 @@ export default function TodoSection({
       {bottomViewBar && (
         <BottomTabBar
           items={[
-            { key: "myday", icon: "☀", label: "マイデイ", count: mydayCount },
-            { key: "important", icon: "★", label: "重要", count: importantCount },
-            { key: "planned", icon: "📅", label: "期限日", count: plannedCount },
-            { key: "overdue", icon: "⚠", label: "期限切れ", count: overdueTasks.length },
-            { key: "waiting", icon: "⏳", label: "返事待ち", count: waitingTasks.length },
+            { key: "myday", icon: "☀", label: "マイデイ", count: mydayCount, tone: "plain" },
+            { key: "important", icon: "★", label: "重要", count: importantCount, tone: "plain" },
+            { key: "planned", icon: "📅", label: "期限日", count: plannedCount, tone: "plain" },
+            { key: "overdue", icon: "⚠", label: "期限切れ", count: overdueCount },
+            { key: "waiting", icon: "⏳", label: "返事待ち", count: waitingTasks.length, tone: "caution" },
           ]}
           activeKey={view}
           onSelect={(k) => setView(k as ViewKey)}
@@ -2909,14 +2952,19 @@ export default function TodoSection({
   );
 }
 
-// 期限切れタスクを一覧表示し、チェックボックスでの選択と、選択した分をまとめて
-// （1件だけ選べば個別、複数/全選択すれば一括で）リスケジュールできるようにする
+// 期限切れタスクの一覧。左の丸でその場で完了にでき、「誰の番か」の4つに分けて並べる。
+// 「☑ まとめて変更」を押した時だけ選択の四角を出し、選んだ分の期日変更・完了をまとめて行う
 function OverdueBulkList({
   tasks,
   today,
   parentTitleById,
   subtasksByParent,
   tagOptions,
+  todoById,
+  waitingTags,
+  grouped,
+  onComplete,
+  onCompleteBulk,
   selectedIds,
   onToggleSelect,
   onSelectAll,
@@ -2932,6 +2980,12 @@ function OverdueBulkList({
   parentTitleById: Map<string, string>;
   subtasksByParent: Map<string, TodoTask[]>;
   tagOptions: string[];
+  todoById: Map<string, TodoTask>;
+  waitingTags: string[];
+  /** 検索・絞り込み中は期限切れ以外も並ぶため、分けずに1つの一覧で見せる */
+  grouped: boolean;
+  onComplete: (task: TodoTask) => void;
+  onCompleteBulk: (tasks: TodoTask[], withOpenSubtasks: boolean) => Promise<void>;
   selectedIds: Set<string>;
   onToggleSelect: (id: string) => void;
   onSelectAll: () => void;
@@ -2943,7 +2997,12 @@ function OverdueBulkList({
   onOpenDetail: (id: string) => void;
 }) {
   const allSelected = tasks.length > 0 && tasks.every((t) => selectedIds.has(t.id));
-  const { themedMode, wordingThemedMode } = useVisualMode();
+  const [selecting, setSelecting] = useState(false);
+  // 保留は動かないと決めたものなので、最初は畳んでおく
+  const [folded, setFolded] = useState<Set<OverdueGroupKey>>(new Set<OverdueGroupKey>(["hold"]));
+  const [confirming, setConfirming] = useState<TodoTask[] | null>(null);
+
+  const tagOf = (t: TodoTask) => (t.parentTaskId ? t.tag : effectiveTag(t, subtasksByParent.get(t.id) ?? [], tagOptions));
 
   if (tasks.length === 0) {
     return (
@@ -2954,107 +3013,307 @@ function OverdueBulkList({
     );
   }
 
+  const groups = grouped ? groupOverdueTodos(tasks, { parentById: todoById, tagOf, waitingTags }).filter((g) => g.tasks.length > 0) : null;
+
+  function toggleFold(key: OverdueGroupKey) {
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function toggleSelecting() {
+    if (selecting) onClearSelection();
+    setSelecting(!selecting);
+  }
+
+  const renderRow = (task: TodoTask) => (
+    <OverdueRow
+      key={task.id}
+      task={task}
+      today={today}
+      tag={tagOf(task)}
+      parentTitle={task.parentTaskId ? (parentTitleById.get(task.parentTaskId) ?? "親タスク") : undefined}
+      selecting={selecting}
+      selected={selectedIds.has(task.id)}
+      onToggleSelect={() => onToggleSelect(task.id)}
+      onComplete={() => onComplete(task)}
+      onOpenDetail={() => onOpenDetail(task.id)}
+    />
+  );
+
   return (
     <div className="space-y-3">
-      <div className="panel space-y-2 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button
-            className="text-xs text-cream/60 hover:text-cream"
-            onClick={allSelected ? onClearSelection : onSelectAll}
-          >
-            {allSelected ? "☑ 選択解除" : "☐ すべて選択"}
-          </button>
-          <span className="text-xs text-cream/50">選択中 {selectedIds.size}件 / 全{tasks.length}件</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            className="btn-pill-outline text-xs"
-            disabled={selectedIds.size === 0}
-            onClick={() => onQuickReschedule(0)}
-          >
-            今日に変更
-          </button>
-          <button
-            className="btn-pill-outline text-xs"
-            disabled={selectedIds.size === 0}
-            onClick={() => onQuickReschedule(1)}
-          >
-            明日に変更
-          </button>
-          <button
-            className="btn-pill-outline text-xs"
-            disabled={selectedIds.size === 0}
-            onClick={() => onQuickReschedule(7)}
-          >
-            1週間後に変更
-          </button>
-          <input
-            type="date"
-            value={rescheduleDate}
-            onChange={(e) => onRescheduleDateChange(e.target.value)}
-            className="rounded-lg border border-cream/20 bg-ink px-2 py-1.5 text-sm text-cream"
-          />
-          <button className="btn-pill text-xs" disabled={selectedIds.size === 0} onClick={onApplyReschedule}>
-            選択した{selectedIds.size}件をこの日付に変更
-          </button>
-        </div>
-        <DueDateLoadWarning dateStr={rescheduleDate} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-cream/50">{selecting ? "選んだ分をまとめて変えられます" : "左の丸を押すと、その場で完了になります"}</span>
+        <button className={`${selecting ? "btn-pill" : "btn-pill-outline"} text-xs`} onClick={toggleSelecting}>
+          {selecting ? "選択をやめる" : "☑ まとめて変更"}
+        </button>
       </div>
 
-      <div className="space-y-1.5">
-        {tasks.map((task) => {
-          const daysOverdue = task.dueDate ? daysBetweenDateStrs(task.dueDate, today) : null;
-          const tag = task.parentTaskId ? task.tag : effectiveTag(task, subtasksByParent.get(task.id) ?? [], tagOptions);
-          return (
-            <div
-              key={task.id}
-              className={`flex items-center gap-3 rounded-lg border border-alert/30 bg-alert/5 px-3 py-2 ${
-                themedMode ? cardOverrunClass(themedMode) : ""
-              }`}
+      {selecting && (
+        <div className="panel space-y-2 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              className="text-xs text-cream/60 hover:text-cream"
+              onClick={allSelected ? onClearSelection : onSelectAll}
             >
-              <button
-                onClick={() => onToggleSelect(task.id)}
-                aria-label="選択"
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 text-xs ${
-                  selectedIds.has(task.id) ? "border-cream bg-cream text-ink" : "border-cream/40"
-                }`}
-              >
-                {selectedIds.has(task.id) ? "✓" : ""}
-              </button>
-              <button className="min-w-0 flex-1 text-left" onClick={() => onOpenDetail(task.id)}>
-                {task.parentTaskId && (
-                  <div className="truncate text-[10px] text-cream/40">
-                    └ {parentTitleById.get(task.parentTaskId) ?? "親タスク"}のサブタスク
-                  </div>
-                )}
-                <div className="truncate text-sm text-cream">{task.title}</div>
-                <div className="flex flex-wrap items-center gap-2 text-[10px] text-cream/50">
-                  {tag && <span>{tag}</span>}
-                  {task.category && <span>{task.category}</span>}
-                  {task.customer && <span>{task.customer}</span>}
-                </div>
-              </button>
-              <div className={`shrink-0 text-right text-xs font-bold ${themedMode ? emphasisTextClass(themedMode) : "text-alert"}`}>
-                {task.dueDate ? formatDateJp(task.dueDate) : ""}
-                {daysOverdue !== null && daysOverdue > 0 && (
-                  <div className={`text-xs ${themedMode ? "overrun-flicker" : ""}`}>
-                    {wordingThemedMode === "va11halla"
-                      ? `${daysOverdue}日 オーダー未処理`
-                      : wordingThemedMode === "persona5"
-                        ? `${daysOverdue}日 未接触の標的`
-                        : wordingThemedMode === "natsuyasumi"
-                          ? `日記が${daysOverdue}日分たまってます`
-                          : wordingThemedMode === "lobotomy"
-                              ? `${daysOverdue}日 業務逸脱`
-                              : `${daysOverdue}日超過`}
-                  </div>
+              {allSelected ? "☑ 選択解除" : "☐ すべて選択"}
+            </button>
+            <span className="text-xs text-cream/50">選択中 {selectedIds.size}件 / 全{tasks.length}件</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              className="btn-pill text-xs"
+              disabled={selectedIds.size === 0}
+              onClick={() => setConfirming(tasks.filter((t) => selectedIds.has(t.id)))}
+            >
+              ✓ 選択した{selectedIds.size}件を完了
+            </button>
+            <button
+              className="btn-pill-outline text-xs"
+              disabled={selectedIds.size === 0}
+              onClick={() => onQuickReschedule(0)}
+            >
+              今日に変更
+            </button>
+            <button
+              className="btn-pill-outline text-xs"
+              disabled={selectedIds.size === 0}
+              onClick={() => onQuickReschedule(1)}
+            >
+              明日に変更
+            </button>
+            <button
+              className="btn-pill-outline text-xs"
+              disabled={selectedIds.size === 0}
+              onClick={() => onQuickReschedule(7)}
+            >
+              1週間後に変更
+            </button>
+            <input
+              type="date"
+              value={rescheduleDate}
+              onChange={(e) => onRescheduleDateChange(e.target.value)}
+              className="rounded-lg border border-cream/20 bg-ink px-2 py-1.5 text-sm text-cream"
+            />
+            <button className="btn-pill text-xs" disabled={selectedIds.size === 0} onClick={onApplyReschedule}>
+              選択した{selectedIds.size}件をこの日付に変更
+            </button>
+          </div>
+          <DueDateLoadWarning dateStr={rescheduleDate} />
+        </div>
+      )}
+
+      {groups ? (
+        groups.map((g) => {
+          // 選んでいる間は、畳んだ中に選んだものが隠れないように開いておく
+          const open = selecting || !folded.has(g.key);
+          return (
+            <section key={g.key} className="space-y-1.5" data-group={g.key} data-testid={`overdue-group-${g.key}`}>
+              <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
+                <button
+                  className="text-xs font-bold text-cream/70 hover:text-cream"
+                  aria-expanded={open}
+                  onClick={() => toggleFold(g.key)}
+                >
+                  {open ? "▾" : "▸"} {OVERDUE_GROUP_LABELS[g.key]}（{g.tasks.length}）
+                </button>
+                {g.key === "recurring" && !selecting && (
+                  <button className="btn-pill-outline text-xs" onClick={() => setConfirming(g.tasks)}>
+                    ✓ やった分をまとめて完了
+                  </button>
                 )}
               </div>
-            </div>
+              {open && g.tasks.map(renderRow)}
+            </section>
           );
-        })}
+        })
+      ) : (
+        <div className="space-y-1.5">{tasks.map(renderRow)}</div>
+      )}
+
+      {confirming && (
+        <OverdueCompleteDialog
+          tasks={confirming}
+          parentTitleById={parentTitleById}
+          subtasksByParent={subtasksByParent}
+          onClose={() => setConfirming(null)}
+          onConfirm={async (picked, withOpenSubtasks) => {
+            setConfirming(null);
+            await onCompleteBulk(picked, withOpenSubtasks);
+            setSelecting(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// 期限切れの1行。左の丸で完了、まとめて変更の間は選択の四角になる
+function OverdueRow({
+  task,
+  today,
+  tag,
+  parentTitle,
+  selecting,
+  selected,
+  onToggleSelect,
+  onComplete,
+  onOpenDetail,
+}: {
+  task: TodoTask;
+  today: string;
+  tag: string | undefined;
+  parentTitle: string | undefined;
+  selecting: boolean;
+  selected: boolean;
+  onToggleSelect: () => void;
+  onComplete: () => void;
+  onOpenDetail: () => void;
+}) {
+  const { themedMode, wordingThemedMode } = useVisualMode();
+  const { leaving, complete } = useLeavingComplete(onComplete, true);
+  const daysOverdue = task.dueDate ? daysBetweenDateStrs(task.dueDate, today) : null;
+  return (
+    <div
+      data-testid="overdue-row"
+      data-leaving={leaving || undefined}
+      className={`overdue-row flex items-center gap-3 rounded-lg border border-alert/30 bg-alert/5 px-3 py-2 ${
+        themedMode ? cardOverrunClass(themedMode) : ""
+      }`}
+    >
+      {selecting ? (
+        <button
+          onClick={onToggleSelect}
+          aria-label="選択"
+          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 text-xs ${
+            selected ? "border-cream bg-cream text-ink" : "border-cream/40"
+          }`}
+        >
+          {selected ? "✓" : ""}
+        </button>
+      ) : (
+        // ほかの一覧と同じ完了の丸。押せる範囲だけ40pxに広げる(負の余白で行の高さは変えない)
+        <button
+          onClick={complete}
+          aria-label="完了"
+          title={task.recurrence ? "済みにして次回の期日へ進める" : "完了にする"}
+          className="todo-check -my-2.5 -ml-2.5 -mr-2.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+        >
+          <span
+            className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${
+              leaving ? "border-cream bg-cream text-ink" : task.important ? "border-alert" : "border-cream/40"
+            }`}
+          >
+            {leaving ? <CheckMark /> : null}
+          </span>
+        </button>
+      )}
+      <button className="min-w-0 flex-1 text-left" onClick={onOpenDetail}>
+        {parentTitle && <div className="truncate text-[10px] text-cream/40">└ {parentTitle}のサブタスク</div>}
+        <div className="overdue-title truncate text-sm text-cream">{task.title}</div>
+        <div className="flex flex-wrap items-center gap-2 text-[10px] text-cream/50">
+          {tag && <span>{tag}</span>}
+          {task.category && <span>{task.category}</span>}
+          {task.customer && <span>{task.customer}</span>}
+        </div>
+      </button>
+      <div className={`overdue-date shrink-0 text-right text-xs font-bold ${themedMode ? emphasisTextClass(themedMode) : "text-alert"}`}>
+        {task.dueDate ? formatDateJp(task.dueDate) : ""}
+        {daysOverdue !== null && daysOverdue > 0 && (
+          <div className={`text-xs ${themedMode ? "overrun-flicker" : ""}`}>
+            {wordingThemedMode === "va11halla"
+              ? `${daysOverdue}日 オーダー未処理`
+              : wordingThemedMode === "persona5"
+                ? `${daysOverdue}日 未接触の標的`
+                : wordingThemedMode === "natsuyasumi"
+                  ? `日記が${daysOverdue}日分たまってます`
+                  : wordingThemedMode === "lobotomy"
+                    ? `${daysOverdue}日 業務逸脱`
+                    : `${daysOverdue}日超過`}
+          </div>
+        )}
       </div>
     </div>
+  );
+}
+
+// まとめて完了にする前の確認。名前を一覧で見せ、やっていないものはここで外してもらう
+function OverdueCompleteDialog({
+  tasks,
+  parentTitleById,
+  subtasksByParent,
+  onClose,
+  onConfirm,
+}: {
+  tasks: TodoTask[];
+  parentTitleById: Map<string, string>;
+  subtasksByParent: Map<string, TodoTask[]>;
+  onClose: () => void;
+  onConfirm: (picked: TodoTask[], withOpenSubtasks: boolean) => Promise<void>;
+}) {
+  const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  const [withSubs, setWithSubs] = useState(true);
+  const picked = tasks.filter((t) => !excluded.has(t.id));
+  const hasRecurring = picked.some((t) => t.recurrence);
+  const openSubCount = picked
+    .filter((t) => !t.recurrence && !t.parentTaskId)
+    .reduce((n, t) => n + (subtasksByParent.get(t.id) ?? []).filter((s) => !s.completed && !picked.some((p) => p.id === s.id)).length, 0);
+
+  function toggle(id: string) {
+    setExcluded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  return (
+    <Modal title="まとめて完了にしますか？" onClose={onClose}>
+      <p className="mb-3 text-sm text-cream/80">
+        まだやっていないものは、押して外してください。
+        {hasRecurring && "定期は、次回の期日へ進みます。"}
+      </p>
+      <ul className="mb-3 max-h-[45vh] space-y-1 overflow-y-auto pr-1">
+        {tasks.map((t) => {
+          const on = !excluded.has(t.id);
+          return (
+            <li key={t.id}>
+              <label
+                className={`flex cursor-pointer items-center gap-2.5 rounded-lg border border-cream/15 px-3 py-2 text-sm ${
+                  on ? "text-cream" : "text-cream/40 line-through"
+                }`}
+              >
+                <input type="checkbox" checked={on} onChange={() => toggle(t.id)} className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  {t.parentTaskId && <span className="block truncate text-[10px] text-cream/40">└ {parentTitleById.get(t.parentTaskId) ?? "親タスク"}</span>}
+                  <span className="block truncate">{t.title}</span>
+                </span>
+                <span className="shrink-0 text-xs text-cream/50">{t.dueDate ? formatDateJp(t.dueDate) : ""}</span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      {openSubCount > 0 && (
+        <label className="mb-3 flex cursor-pointer items-center gap-2 text-xs text-cream/70">
+          <input type="checkbox" checked={withSubs} onChange={() => setWithSubs(!withSubs)} className="h-4 w-4" />
+          残っているサブタスク{openSubCount}件も一緒に完了にする
+        </label>
+      )}
+      <div className="flex flex-col gap-2">
+        <button className="btn-pill text-sm" disabled={picked.length === 0} onClick={() => void onConfirm(picked, withSubs)}>
+          {picked.length}件を完了にする
+        </button>
+        <button className="text-xs text-cream/50" onClick={onClose}>
+          やめる
+        </button>
+      </div>
+    </Modal>
   );
 }
 
@@ -3097,7 +3356,9 @@ function SubtaskRow({
   const [subMailError, setSubMailError] = useState("");
   return (
     <div
-      className={`rounded-lg border border-cream/15 bg-cream/[0.025] px-2 py-1.5 transition-colors hover:border-cream/25 hover:bg-cream/[0.05] ${
+      data-due={subOverdue ? "overdue" : subDueToday ? "today" : undefined}
+      data-bare={(!sub.tag && !sub.dueDate && !sub.imageDataUrl && !sub.mailFileDataUrl && !subMailError && !showAttach) || undefined}
+      className={`sub-row rounded-lg border border-cream/15 bg-cream/[0.025] px-2 py-1.5 transition-colors hover:border-cream/25 hover:bg-cream/[0.05] ${
         sub.completed ? "opacity-50" : ""
       } ${subDueToday ? "ring-1 ring-alert/40" : ""}`}
     >
@@ -3116,7 +3377,7 @@ function SubtaskRow({
         <button
           onClick={() => onToggleSubtask(sub)}
           aria-label="完了"
-          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 text-[10px] ${
+          className={`sub-check flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 text-[10px] ${
             sub.completed ? "border-cream bg-cream text-ink" : "border-cream/40"
           }`}
         >
@@ -3127,7 +3388,7 @@ function SubtaskRow({
           defaultValue={sub.title}
           onBlur={(e) => onUpdateSubtaskTitle(sub, e.target.value)}
           onKeyDown={(e) => isSubmitEnter(e) && (e.target as HTMLInputElement).blur()}
-          className={`min-w-0 flex-1 bg-transparent text-xs text-cream focus:outline-none focus:ring-1 focus:ring-cream/30 ${
+          className={`sub-title min-w-0 flex-1 bg-transparent text-xs text-cream focus:outline-none focus:ring-1 focus:ring-cream/30 ${
             sub.completed ? "text-cream/40 line-through" : ""
           }`}
         />
@@ -3171,7 +3432,7 @@ function SubtaskRow({
       </div>
       {/* 対応状況・添付・期日を1行に収める(スマホで2行に折り返し、サブタスク1件で3行使っていた)。
           完了したサブタスクでは、もう触らないので出さない */}
-      <div className={`mt-1 flex-wrap items-center justify-end gap-1.5 ${sub.completed ? "hidden" : "flex"}`}>
+      <div className={`sub-controls mt-1 flex-wrap items-center justify-end gap-1.5 ${sub.completed ? "hidden" : "flex"}`}>
         {subDueToday && (
           <span className="shrink-0 rounded-full bg-alert/20 px-1 py-0.5 text-[9px] font-bold text-alert">本日</span>
         )}
@@ -3190,6 +3451,7 @@ function SubtaskRow({
           key={`tagselect-${sub.id}-${sub.tag ?? ""}`}
           value={sub.tag ?? ""}
           onChange={(e) => onUpdateSubtaskTag(sub, e.target.value)}
+          data-empty={!sub.tag || undefined}
           className={`w-[5.5rem] shrink-0 rounded border bg-transparent px-1 py-0.5 text-[11px] focus:outline-none sm:w-24 ${
             sub.tag
               ? "border-cream/30 bg-cream/10 font-bold text-cream/90 focus:border-cream/50"
@@ -3207,6 +3469,7 @@ function SubtaskRow({
         </select>
         <button
           onClick={() => (sub.imageDataUrl ? setSubImageExpanded(true) : subImageInputRef.current?.click())}
+          data-empty={(!sub.imageDataUrl && !showAttach) || undefined}
           // 付いていない添付の追加ボタンは、狭い画面では「📎」を押したときだけ出し、対応状況と期日を1行に収める
           className={`shrink-0 text-[11px] text-cream/40 hover:text-cream/70 ${sub.imageDataUrl || showAttach ? "" : "hidden sm:inline"}`}
           title={sub.imageDataUrl ? "画像を表示" : "画像を追加"}
@@ -3264,6 +3527,7 @@ function SubtaskRow({
         ) : (
           <button
             onClick={() => subMailInputRef.current?.click()}
+            data-empty={!showAttach || undefined}
             className={`shrink-0 text-[11px] text-cream/40 hover:text-cream/70 ${showAttach ? "" : "hidden sm:inline"}`}
             title="メールを添付 (.msg)"
           >
@@ -3276,7 +3540,8 @@ function SubtaskRow({
           type="date"
           defaultValue={sub.dueDate ?? ""}
           onChange={(e) => onUpdateSubtaskDueDate(sub, e.target.value)}
-          className={`w-[6.25rem] shrink-0 rounded border border-transparent bg-transparent px-0.5 text-[10px] focus:border-cream/20 focus:outline-none sm:w-[6.75rem] ${
+          data-empty={!sub.dueDate || undefined}
+          className={`sub-date w-[6.25rem] shrink-0 rounded border border-transparent bg-transparent px-0.5 text-[10px] focus:border-cream/20 focus:outline-none sm:w-[6.75rem] ${
             subOverdue || subDueToday ? "font-bold text-alert" : "text-cream/40"
           }`}
         />
@@ -3659,6 +3924,7 @@ function TaskRow({
   const postpones = task.completed ? null : todoPostpones(task, subtasks);
   const overdue = !task.completed && !!dueDate && dueDate < today;
   const dueToday = !task.completed && !!dueDate && dueDate === today;
+  const { leaving, complete } = useLeavingComplete(onToggleComplete, !task.completed);
   const doneCount = subtasks.filter((s) => s.completed).length;
   // 期日がなく重要でもない、長期間手つかずのタスクは経過日数に応じて徐々に色褪せさせる
   // (期日ベースの赤系警告とは重ならない範囲だけを対象にする、静かな気づきのための表現)
@@ -3686,7 +3952,7 @@ function TaskRow({
       className={`flex items-center gap-2 ${
         powerproMode
           ? "gap-2.5 rounded-xl border-y border-r border-cream/20 bg-cream/[0.04] py-2.5 pl-0 pr-3 shadow-sm transition-[opacity,filter,background-color,border-color] hover:border-cream/35 hover:bg-cream/[0.08]"
-          : "list-row-card"
+          : "list-row-card todo-row"
       } ${task.completed ? "opacity-50" : agingClass} ${
         overdue && themedMode ? cardOverrunClass(themedMode) : dueToday ? "ring-1 ring-caution/50" : ""
       }`}
@@ -3701,6 +3967,10 @@ function TaskRow({
             }
           : undefined
       }
+      data-due={overdue ? "overdue" : dueToday ? "today" : undefined}
+      data-status={waiting ? "waiting" : !!autoImportantTag && tag === autoImportantTag ? "doing" : undefined}
+      data-quiet={!!task.recurrence || tag === HOLD_TAG || undefined}
+      data-leaving={leaving || undefined}
     >
       {hayarigamiMode && (
         <SceneCanvas
@@ -3735,25 +4005,21 @@ function TaskRow({
       )}
       {/* 丸は20pxのまま、押せる範囲だけ40pxに広げる(負の余白で行の高さは変えない) */}
       <button
-        onClick={onToggleComplete}
+        onClick={complete}
         aria-label="完了"
         className="todo-check -my-2.5 -ml-2.5 -mr-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
       >
         <span
           className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${
-            task.completed ? "border-cream bg-cream text-ink" : task.important ? "border-alert" : "border-cream/40"
+            task.completed || leaving ? "border-cream bg-cream text-ink" : task.important ? "border-alert" : "border-cream/40"
           }`}
         >
           {/* 印は文字の✓ではなく線画にし、付いた瞬間に線で描かれる(todo-check-mark)。
               完了→未完了→完了で要素が作り直されるので、描く動きは「付けた時」だけ走る */}
-          {task.completed ? (
-            <svg className="todo-check-mark h-3.5 w-3.5" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4.5 10.5l3.5 3.5 7.5-8" />
-            </svg>
-          ) : null}
+          {task.completed || leaving ? <CheckMark /> : null}
         </span>
       </button>
-      <button className="min-w-0 flex-1 text-left" onClick={onOpenDetail}>
+      <button className="todo-row-body min-w-0 flex-1 text-left" onClick={onOpenDetail}>
         <div className="flex flex-wrap items-center gap-1.5">
           {hayarigamiMode && (
             <span className="rounded-full border border-cream/20 bg-cream/5 px-1.5 py-0.5 font-mono text-[10px] text-cream/45">
@@ -3784,6 +4050,7 @@ function TaskRow({
             <span
               className="chip"
               data-size="lg"
+              data-status-chip
               data-tone={!!autoImportantTag && tag === autoImportantTag ? "alert" : "strong"}
             >
               {tag}
@@ -3819,8 +4086,8 @@ function TaskRow({
               {task.customer}
             </span>
           )}
-          <span className={`text-[0.9375rem] leading-snug text-cream ${task.completed ? "line-through" : ""}`}>{task.title}</span>
-          {task.action && <span className="text-xs text-cream/50">→ {task.action}</span>}
+          <span className={`todo-title text-[0.9375rem] leading-snug text-cream ${task.completed ? "line-through" : ""}`}>{task.title}</span>
+          {task.action && <span className="todo-action text-xs text-cream/50">→ {task.action}</span>}
           {task.recurrence && !task.completed && <span className="text-xs text-cream/40">🔁</span>}
           {task.projectId && (
             <span className="text-xs text-cream/40" title="案件に反映済み">
@@ -3924,7 +4191,7 @@ function TaskRow({
       )}
       {!task.completed && <QuickDueButton task={task} />}
       <button onClick={onToggleImportant} aria-label="重要" className={`${ROW_ICON_HIT} -mr-2 text-lg`}>
-        {task.important ? <Icon emoji="★" filled className="text-alert" /> : <Icon emoji="☆" className="text-cream/30" />}
+        {task.important ? <Icon emoji="★" filled className="todo-star text-alert" /> : <Icon emoji="☆" className="text-cream/30" />}
       </button>
     </div>
   );

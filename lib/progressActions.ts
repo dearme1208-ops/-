@@ -77,6 +77,47 @@ export async function completeTodoWithUndoToast(task: TodoTask, today: string): 
 }
 
 /**
+ * 選んだToDoをまとめて完了にする(繰り返しは次回へ進める)。取り消しは全件を1回で戻す。
+ * サブタスクを親より先に済ませる(親が繰り返しの場合、次回送りでサブタスクが未完了に戻るため)。
+ * withOpenSubtasks: 繰り返しでない親に残っている未完了のサブタスクも一緒に完了にする
+ */
+export async function completeTodosWithUndo(
+  tasks: TodoTask[],
+  today: string,
+  opts: { withOpenSubtasks?: boolean } = {}
+): Promise<{ count: number; recurringCount: number; undo: () => Promise<void> } | null> {
+  const picked = new Set(tasks.map((t) => t.id));
+  const extraSubs: TodoTask[] = [];
+  if (opts.withOpenSubtasks) {
+    for (const t of tasks) {
+      if (t.recurrence || t.parentTaskId) continue;
+      const subs = await db.todoTasks.where("parentTaskId").equals(t.id).toArray();
+      extraSubs.push(...subs.filter((s) => !s.completed && !picked.has(s.id)));
+    }
+  }
+  const ordered = [...extraSubs, ...tasks.filter((t) => t.parentTaskId), ...tasks.filter((t) => !t.parentTaskId)];
+  const undos: (() => Promise<void>)[] = [];
+  let count = 0;
+  let recurringCount = 0;
+  for (const t of ordered) {
+    const done = await completeTodoWithUndo(t, today);
+    if (!done) continue;
+    undos.push(done.undo);
+    if (!picked.has(t.id)) continue;
+    count++;
+    if (t.recurrence) recurringCount++;
+  }
+  if (undos.length === 0) return null;
+  return {
+    count,
+    recurringCount,
+    undo: async () => {
+      for (const undo of [...undos].reverse()) await undo();
+    },
+  };
+}
+
+/**
  * 残りの手順を完了にする。ToDoのサブタスク・サブタスクの無いToDo自身・案件の段階。
  * 取り消し用の関数を返す。完了にしなかったらnull。
  * offerProjectCompletion: 段階を済ませたことで全段階が済んだ(「案件も完了にしますか」を出す)

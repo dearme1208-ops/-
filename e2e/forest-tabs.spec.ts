@@ -30,6 +30,7 @@ test("分類を選ぶとその中のタブが下段に並び、戻ってくる�
   await groupRow(page).filter({ hasText: "振り返り" }).click();
   expect(await labels(subRow(page))).toEqual([
     "日報・週報・月報",
+    "メールの記録",
     "集計・ランキング",
     "要注意リスト",
     "残業分析",
@@ -90,7 +91,7 @@ test("「茂みへ隠す」のスイッチをOFFにすると、従来の1列の�
   await subRow(page).filter({ hasText: "家庭モード管理" }).click();
   await page.getByLabel("タブを分類ごとにまとめる").click();
   await expect(page.locator("[data-grouped-tabs]")).toHaveCount(0);
-  await expect(page.locator(".tab-chip")).toHaveCount(22);
+  await expect(page.locator(".tab-chip")).toHaveCount(23);
   // 開いていた画面はそのまま
   await expect(page.locator(".tab-chip[data-active='true']")).toHaveText("家庭モード管理");
 });
@@ -109,7 +110,7 @@ test("ほかのモードでもタブが多ければ2段にまとまり、タブ�
   // 設定でOFFにすると1列に戻る
   await seed(page, { settings: { "theme.visualMode": "off", "ui.groupTabs": "false" } });
   await expect(page.locator("[data-grouped-tabs]")).toHaveCount(0);
-  await expect(page.locator(".tab-chip")).toHaveCount(21);
+  await expect(page.locator(".tab-chip")).toHaveCount(22);
 });
 
 test("スマホ幅でも、画面全体が横にはみ出さない", async ({ page }) => {
