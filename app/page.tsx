@@ -11,6 +11,7 @@ import { useSetting, useSettingLoaded } from "@/lib/settings";
 import { finishDailyTask } from "@/lib/tasks";
 import Modal from "@/components/ui/Modal";
 import ThemeInit from "@/components/ThemeInit";
+import TodoWithBoard from "@/components/TodoWithBoard";
 import AutoExportInit from "@/components/AutoExportInit";
 import VisualModeInit from "@/components/VisualModeInit";
 import AccessibilityInit from "@/components/AccessibilityInit";
@@ -447,12 +448,14 @@ export default function HomePage() {
       )}
       {active === "today" && mode === "origin" && <OriginSheetSection onOpenTodo={() => setActive("todo")} />}
       {active === "todo" && (
+        <TodoWithBoard forceOwn={!!(pendingTodoDetailId || pendingTodoFilterId)}>
         <TodoSection
           initialDetailTaskId={pendingTodoDetailId}
           onInitialDetailConsumed={() => setPendingTodoDetailId(null)}
           initialFilterTaskId={pendingTodoFilterId}
           onInitialFilterConsumed={() => setPendingTodoFilterId(null)}
         />
+        </TodoWithBoard>
       )}
       {active === "projects" && (
         <ProjectsSection

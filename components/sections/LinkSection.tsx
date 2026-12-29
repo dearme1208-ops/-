@@ -1,5 +1,6 @@
 "use client";
 
+import BoardSettingPanel from "@/components/BoardSettingPanel";
 import AutoExportPanel from "@/components/AutoExportPanel";
 
 // 「AI連携」タブ。フォルダへの書き出しと、指示ファイルの取り込みの設定をまとめる
@@ -15,6 +16,7 @@ export default function LinkSection() {
         </ol>
       </div>
       <AutoExportPanel />
+      <BoardSettingPanel />
     </div>
   );
 }

@@ -74,6 +74,7 @@ test("自動書き出し: 選ぶとすぐ書かれ、編集で変わり、開き
   const now = JSON.parse((await readExported(page))!);
   expect(now.summary).toBeTruthy();
   expect(now._notice).toContain("社外秘");
+  await expect.poll(() => readExported(page, "koutei-all.json")).toContain("社外秘"); // 全データは後から書き終わる
   const all = JSON.parse((await readExported(page, "koutei-all.json"))!);
   expect(all.tables.todoTasks).toHaveLength(1);
   expect(all._notice).toContain("社外秘");
