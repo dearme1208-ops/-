@@ -1,3 +1,5 @@
+import { daysBetweenDateStrs } from "./time";
+
 // 部内タスクボードの書き出し(koutei-board.json)の読み取りと並べ方。画面・DBに依存しない部分。
 // このデータは見るだけで、工程表のToDoや案件には取り込まない
 
@@ -17,6 +19,12 @@ export interface BoardTask {
   customer: string;
   repeat: string;
   note: string;
+  /** 「やり取り」の今の状態。今ボールを持っている人(自分／客先名／〇〇さん)。無ければ空 */
+  ball: string;
+  /** その人の番になった日 */
+  ballSince: string;
+  /** 返事の期限 */
+  ballUntil: string;
   steps: { id: string; title: string; done: boolean }[];
 }
 
@@ -64,6 +72,9 @@ export function parseBoard(text: string): BoardParse {
       customer: str(raw.customer),
       repeat: str(raw.repeat),
       note: str(raw.note),
+      ball: str(raw.ball),
+      ballSince: date(raw.ballSince),
+      ballUntil: date(raw.ballUntil),
       steps: Array.isArray(raw.steps)
         ? (raw.steps as Record<string, unknown>[]).map((s, i) => ({ id: str(s?.id) || String(i), title: str(s?.title), done: s?.done === true }))
         : [],
@@ -109,4 +120,21 @@ export function groupBoard(tasks: BoardTask[], today: string): Record<BoardGroup
 /** 同じ件名かを見るための形。全角・半角と空白の違いだけを無視する */
 export function titleKey(title: string): string {
   return title.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+}
+
+export interface BallLabel {
+  mine: boolean;
+  text: string;
+  /** 返事の期限を過ぎている */
+  late: boolean;
+}
+
+/** 行の先頭に出す「誰の番で、何日経過か」。やり取りが無い行はnull */
+export function ballLabel(t: Pick<BoardTask, "ball" | "ballSince" | "ballUntil">, today: string): BallLabel | null {
+  if (!t.ball) return null;
+  const mine = t.ball === "自分";
+  const days = t.ballSince ? daysBetweenDateStrs(t.ballSince, today) : null;
+  const parts = [mine ? "自分の番" : `返事待ち：${t.ball}`];
+  if (days !== null && days >= 0) parts.push(days === 0 ? "今日から" : `${days}日経過`);
+  return { mine, text: parts.join("・"), late: !!t.ballUntil && t.ballUntil < today };
 }

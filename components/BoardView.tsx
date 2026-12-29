@@ -6,18 +6,30 @@ import { db } from "@/lib/db";
 import { useSetting } from "@/lib/settings";
 import { useToday } from "@/lib/useToday";
 import { formatDateJp } from "@/lib/time";
-import { BOARD_FILE, BOARD_GROUPS, BOARD_STALE_MS, groupBoard, titleKey, type BoardTask } from "@/lib/boardData";
+import { BOARD_FILE, BOARD_GROUPS, BOARD_STALE_MS, ballLabel, groupBoard, titleKey, type BoardTask } from "@/lib/boardData";
 import { BOARD_UNASSIGNED_KEY, loadBoardFile, refreshBoard, useBoard } from "@/lib/boardStore";
 
 // ToDo画面の「タスクボード」表示。部内タスクボードの内容を見るだけで、完了・編集・削除はできない
 
-function Row({ t, sameAs }: { t: BoardTask; sameAs: (string | undefined)[] | undefined }) {
+function Row({ t, sameAs, today }: { t: BoardTask; sameAs: (string | undefined)[] | undefined; today: string }) {
+  const ball = t.done ? null : ballLabel(t, today);
   const [open, setOpen] = useState(false);
   const [showSame, setShowSame] = useState(false);
   const stepDone = t.steps.filter((s) => s.done).length;
   return (
     <li className="rounded-lg border border-cream/15 bg-ink/40 px-3 py-2" data-testid="board-row">
       <button className="block w-full text-left" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        {ball && (
+          <span className="mb-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold" data-testid="board-ball">
+            <span className={`rounded px-1.5 ${ball.mine ? "bg-alert/20 text-alert" : "bg-caution/20 text-caution"}`}>{ball.text}</span>
+            {t.ballUntil && (
+              <span className={ball.late ? "text-alert" : "font-normal text-cream/60"}>
+                返事の期限 {formatDateJp(t.ballUntil)}
+                {ball.late ? "（過ぎています）" : ""}
+              </span>
+            )}
+          </span>
+        )}
         <span className={`text-sm font-bold ${t.done ? "text-cream/55" : "text-cream"}`}>
           {t.important && <span className="mr-1 text-alert">★</span>}
           {t.title}
@@ -151,7 +163,7 @@ export default function BoardView() {
               {!folded && (
                 <ul className="space-y-1.5">
                   {rows.map((t) => (
-                    <Row key={t.id} t={t} sameAs={t.done ? undefined : own?.get(titleKey(t.title))} />
+                    <Row key={t.id} t={t} today={today} sameAs={t.done ? undefined : own?.get(titleKey(t.title))} />
                   ))}
                 </ul>
               )}

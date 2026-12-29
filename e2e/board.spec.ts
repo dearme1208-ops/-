@@ -61,7 +61,7 @@ test("タスクボード: 設定でオンにすると読むだけで表示し、
     page,
     "koutei-board.json",
     board([
-      task("1", "同じ件名", jstDate(-2)),
+      task("1", "同じ件名", jstDate(-2), { ball: "小山さん", ballSince: jstDate(-5), ballUntil: jstDate(-1) }),
       task("2", "<b>太字ではない</b>", jstDate(), { assignee: "", note: "メモ1\nメモ2", steps: [{ id: "a", title: "手順A", done: true }, { id: "b", title: "手順B", done: false }] }),
       task("3", "終わった分", jstDate(-1), { done: true, doneAt: iso(Date.now()) }),
     ])
@@ -70,6 +70,9 @@ test("タスクボード: 設定でオンにすると読むだけで表示し、
   await expect(view.getByTestId("board-time")).toContainText("全3件: 未完了2・完了1");
   await expect(view.getByText("<b>太字ではない</b>")).toBeVisible();
   await expect(view.getByText("手順 1/2")).toBeVisible();
+  await expect(view.getByTestId("board-ball")).toHaveCount(1);
+  await expect(view.getByTestId("board-ball")).toContainText("返事待ち：小山さん・5日経過");
+  await expect(view.getByTestId("board-ball")).toContainText("過ぎています");
   await expect(view.getByText("終わった分")).toHaveCount(0); // 完了はたたむ
   await view.getByRole("button", { name: "工程表にも同じ件名あり" }).click();
   await expect(view.getByText(/工程表のToDoの期限/)).toBeVisible();

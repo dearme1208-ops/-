@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardGroupOf, parseBoard, titleKey, type BoardTask } from "./boardData";
+import { ballLabel, boardGroupOf, parseBoard, titleKey, type BoardTask } from "./boardData";
 
 const file = (tasks: unknown[], extra: object = {}) => JSON.stringify({ app: "taskboard-export", version: 1, exportedAt: "2026-12-29T23:29:04+09:00", tasks, ...extra });
 
@@ -30,5 +30,15 @@ describe("boardGroupOf", () => {
   it("同じ件名は全角半角と空白の違いだけ同じ", () => {
     expect(titleKey("ＣＡＴ タクト表")).toBe(titleKey("CATタクト表"));
     expect(titleKey("【CAT】タクト表")).not.toBe(titleKey("タクト表"));
+  });
+});
+
+describe("ballLabel", () => {
+  const t = (ball: string, ballSince = "", ballUntil = "") => ({ ball, ballSince, ballUntil });
+  it("誰の番と経過日数を出し、期限超過を見分ける", () => {
+    expect(ballLabel(t(""), "2026-12-30")).toBeNull();
+    expect(ballLabel(t("自分", "2026-12-27"), "2026-12-30")).toMatchObject({ mine: true, text: "自分の番・3日経過", late: false });
+    expect(ballLabel(t("小山さん", "2026-12-30", "2026-12-29"), "2026-12-30")).toMatchObject({ mine: false, text: "返事待ち：小山さん・今日から", late: true });
+    expect(ballLabel(t("CAT"), "2026-12-30")?.text).toBe("返事待ち：CAT");
   });
 });
